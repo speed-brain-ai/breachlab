@@ -1,0 +1,504 @@
+// BreachLab (speedbrain) - Electron main process
+// Holds secrets (LLM API key, GitHub token) encrypted with the OS keychain (safeStorage),
+// makes all network calls, writes repositories and runs the Azure CLI on request.
+const { app, BrowserWindow, ipcMain, dialog, safeStorage, shell, Menu, nativeImage, screen, net } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const { execFile, spawn } = require('child_process');
+const QRCode = require('qrcode');
+
+// Release info (name, version, contact, licence) comes from build/release.json.
+const DEFAULT_NAME = 'BreachLab';
+// Data folder name from the first releases ("speedbrain Cloud Simulator"); kept so settings and keys survive renames.
+const DATA_FOLDER = 'speedbrain Cloud Simulator';
+function loadRelease() {
+  const pkg = (() => { try { return require('./package.json'); } catch { return {}; } })();
+  let rel = {};
+  try { rel = JSON.parse(fs.readFileSync(path.join(__dirname, 'build', 'release.json'), 'utf8')); } catch { /* fall back to package.json */ }
+  return {
+    productName: rel.productName || pkg.productName || DEFAULT_NAME,
+    version: rel.version || pkg.version || app.getVersion(),
+    releaseDate: rel.releaseDate || '', channel: rel.channel || '',
+    author: rel.author || '', email: rel.email || '', website: rel.website || '', repository: rel.repository || '',
+    license: (rel.license || '').trim(), releaseNotes: Array.isArray(rel.releaseNotes) ? rel.releaseNotes.map(String) : []
+  };
+}
+function loadLicenseText() {
+  try {
+    const t = fs.readFileSync(path.join(__dirname, 'LICENSE'), 'utf8');
+    return /LICENSE TEMPLATE - NOT FILLED IN YET/.test(t) ? '' : t.trim();
+  } catch { return ''; }
+}
+const RELEASE = loadRelease();
+app.setName(RELEASE.productName);
+// Settings, encrypted keys and the autosaved project stay in the same folder even if the app is renamed.
+app.setPath('userData', path.join(app.getPath('appData'), DATA_FOLDER));
+
+let win;
+const isWin = process.platform === 'win32';
+const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
+
+function readSettings() {
+  try { return JSON.parse(fs.readFileSync(settingsFile(), 'utf8')); } catch { return {}; }
+}
+function writeSettings(s) {
+  fs.mkdirSync(path.dirname(settingsFile()), { recursive: true });
+  fs.writeFileSync(settingsFile(), JSON.stringify(s, null, 2));
+}
+function enc(v) { const b = safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(v) : Buffer.from(v, 'utf8'); return b.toString('base64'); }
+function dec(v) {
+  if (!v) return '';
+  try { const b = Buffer.from(v, 'base64'); return safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(b) : b.toString('utf8'); } catch { return ''; }
+}
+const getKey = () => dec(readSettings().keyEnc);
+const getGithubToken = () => dec(readSettings().githubTokenEnc);
+const send = (ch, data) => { if (win && !win.isDestroyed()) win.webContents.send(ch, data); };
+
+function createWindow() {
+  const iconPath = path.join(__dirname, 'build', 'icon.png');
+  win = new BrowserWindow({
+    width: 1680, height: 1000, minWidth: 1200, minHeight: 720,
+    backgroundColor: '#0b0b0c',
+    title: RELEASE.productName,
+    icon: fs.existsSync(iconPath) ? nativeImage.createFromPath(iconPath) : undefined,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
+  });
+  win.loadFile(path.join(__dirname, 'src', 'index.html'));
+  win.webContents.on('did-finish-load', () => applyZoom(readSettings().uiZoom || autoZoom(), false));
+  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file://')) { e.preventDefault(); if (/^https:\/\//.test(url)) shell.openExternal(url); } });
+  buildMenu();
+}
+
+function buildMenu() {
+  const act = id => () => send('menu', id);
+  const item = (label, id, accel) => ({ label, click: act(id), accelerator: accel, registerAccelerator: false });
+  const template = [
+    { label: 'File', submenu: [item('New project…', 'new'), item('Projects…', 'projects'), item('Import project file…', 'open', 'Ctrl+O'), item('Save project', 'save', 'Ctrl+S'), item('Save project as file…', 'save-file'), { type: 'separator' }, item('Repository (local / GitHub)…', 'repo'), { label: 'Export', submenu: [item('PowerPoint presentation', 'export-pptx'), item('Mindmap', 'mindmap'), item('Infographic', 'infographic'), item('Map as PNG', 'export')] }, { type: 'separator' }, item('Settings…', 'settings'), { type: 'separator' }, { role: 'quit' }] },
+    { label: 'View', submenu: [item('Architecture level (arc42)', 'level:architecture'), item('Logical level (map)', 'level:logical'), item('Technical level', 'level:technical'), { type: 'separator' }, item('Topology', 'view:topology'), item('Layered bottom-up', 'view:layered', 'L'), item('Level map on/off', 'levelmap', 'M'), item('Fit to screen', 'fit', 'F'), { type: 'separator' }, { label: 'Zoom in (UI)', accelerator: 'CmdOrCtrl+=', click: () => zoomOp('in') }, { label: 'Zoom out (UI)', accelerator: 'CmdOrCtrl+-', click: () => zoomOp('out') }, { label: 'Actual size (UI)', accelerator: 'CmdOrCtrl+0', click: () => zoomOp('reset') }, { type: 'separator' }, item('Search everything…', 'search', 'Ctrl+K'), { type: 'separator' }, { role: 'togglefullscreen' }, { role: 'toggleDevTools', label: 'Developer tools' }] },
+    { label: 'Simulate', submenu: [item('Security simulation', 'simulate'), item('Chaos: human error', 'chaos'), { type: 'separator' }, item('Order: GPU training instance', 'order-gpu'), item('Order: chatbot with company data', 'order-chatbot'), item('Order: ML training + quality gates', 'order-ml'), { type: 'separator' }, item('Build-up presentation', 'buildup')] },
+    { label: 'Deploy', submenu: [item('Bicep and scripts', 'bicep'), item('Deploy (simulated)', 'deploy-sim'), item('Destroy (simulated)', 'destroy-sim'), item('Destroy + rebuild (simulated)', 'rebuild-sim'), { type: 'separator' }, item('Run with Azure CLI…', 'az-run')] },
+    { label: 'AI', submenu: [item('Validate and judge the simulation', 'aivalidate'), item('AI consultant', 'advisor')] },
+    { label: 'Help', submenu: [item(`About ${RELEASE.productName}`, 'about'), ...(RELEASE.website ? [{ label: RELEASE.website.replace(/^https:\/\/(www\.)?/, '').replace(/\/$/, ''), click: () => shell.openExternal(RELEASE.website) }] : [])] }
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+app.whenReady().then(createWindow);
+app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+
+// ---------- settings ----------
+ipcMain.handle('settings:get', () => {
+  const s = readSettings();
+  return {
+    provider: s.provider || 'anthropic', model: s.model || '',
+    azureEndpoint: s.azureEndpoint || '', azureDeployment: s.azureDeployment || '', azureApiVersion: s.azureApiVersion || '2024-10-21',
+    hasKey: !!s.keyEnc, hasGithubToken: !!s.githubTokenEnc, githubOwner: s.githubOwner || '',
+    azSubscription: s.azSubscription || '', azResourceGroup: s.azResourceGroup || 'rg-sbsim-demo', azLocation: s.azLocation || 'germanywestcentral', azStack: s.azStack || 'stack-sbsim',
+    iconFolder: s.iconFolder || '',
+    notesToRepo: s.notesToRepo === true, semanticSearch: s.semanticSearch === true, uiZoom: s.uiZoom || 0
+  };
+});
+ipcMain.handle('settings:set', (_e, patch) => {
+  const s = readSettings();
+  const { apiKey, githubToken, ...rest } = patch || {};
+  const allowed = ['provider', 'model', 'azureEndpoint', 'azureDeployment', 'azureApiVersion', 'githubOwner', 'azSubscription', 'azResourceGroup', 'azLocation', 'azStack'];
+  for (const k of allowed) if (k in rest) s[k] = String(rest[k] || '');
+  for (const k of ['notesToRepo', 'semanticSearch']) if (k in rest) s[k] = rest[k] === true;
+  if (typeof apiKey === 'string') { if (apiKey === '') delete s.keyEnc; else s.keyEnc = enc(apiKey); }
+  if (typeof githubToken === 'string') { if (githubToken === '') delete s.githubTokenEnc; else s.githubTokenEnc = enc(githubToken); }
+  writeSettings(s);
+  return true;
+});
+
+// ---------- UI zoom (4K screens) ----------
+// Starting zoom from the work area width in device-independent pixels; the user can change it any time.
+function autoZoom() {
+  try { const w = screen.getPrimaryDisplay().workAreaSize.width; return w >= 3400 ? 1.5 : w >= 2800 ? 1.25 : 1; } catch { return 1; }
+}
+function applyZoom(f, persist = true) {
+  if (!win || win.isDestroyed()) return 1;
+  f = Math.min(3, Math.max(0.5, Math.round(Number(f) * 100) / 100 || 1));
+  win.webContents.setZoomFactor(f);
+  if (persist) { const s = readSettings(); s.uiZoom = f; writeSettings(s); }
+  send('ui:zoom', f);
+  return f;
+}
+function zoomOp(op) {
+  const cur = win && !win.isDestroyed() ? win.webContents.getZoomFactor() : 1;
+  if (op === 'in') return applyZoom(cur * 1.1);
+  if (op === 'out') return applyZoom(cur / 1.1);
+  if (op === 'reset') { const s = readSettings(); delete s.uiZoom; writeSettings(s); return applyZoom(autoZoom(), false); }
+  if (typeof op === 'number') return applyZoom(op);
+  return cur;
+}
+ipcMain.handle('ui:zoom', (_e, op) => zoomOp(op));
+
+// ---------- project library ----------
+// Projects live in %APPDATA%\<data folder>\projects; deleted ones move to projects\.trash (recoverable).
+const projDir = () => path.join(app.getPath('userData'), 'projects');
+const SAFE_ID = /^[A-Za-z0-9_-]{1,40}$/;
+const projFile = id => { if (!SAFE_ID.test(String(id))) throw new Error('Invalid project id'); return path.join(projDir(), `${id}.sbproj.json`); };
+function readBundle(file) { return JSON.parse(fs.readFileSync(file, 'utf8')); }
+ipcMain.handle('projects:list', () => {
+  fs.mkdirSync(projDir(), { recursive: true });
+  return fs.readdirSync(projDir()).filter(f => f.endsWith('.sbproj.json')).map(f => {
+    try {
+      const d = readBundle(path.join(projDir(), f)), p = d.project || {};
+      return { id: p.id, name: p.name || f, customer: p.customer || '', blueprint: p.blueprint || '', updatedAt: p.updatedAt || d.savedAt || '', nodes: d.model && Array.isArray(d.model.nodes) ? d.model.nodes.length : 0 };
+    } catch { return null; }
+  }).filter(x => x && SAFE_ID.test(String(x.id))).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+});
+ipcMain.handle('projects:load', (_e, id) => readBundle(projFile(id)));
+ipcMain.handle('projects:readAll', () => {
+  fs.mkdirSync(projDir(), { recursive: true });
+  return fs.readdirSync(projDir()).filter(f => f.endsWith('.sbproj.json')).map(f => { try { return readBundle(path.join(projDir(), f)); } catch { return null; } }).filter(Boolean);
+});
+ipcMain.handle('projects:save', (_e, bundle) => {
+  const id = bundle && bundle.project && bundle.project.id;
+  const file = projFile(id);
+  fs.mkdirSync(projDir(), { recursive: true });
+  const tmp = file + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(bundle));
+  fs.renameSync(tmp, file);
+  return true;
+});
+ipcMain.handle('projects:delete', (_e, id) => {
+  const file = projFile(id);
+  if (!fs.existsSync(file)) return { ok: false, message: 'Project not found' };
+  const trash = path.join(projDir(), '.trash');
+  fs.mkdirSync(trash, { recursive: true });
+  const dest = path.join(trash, `${id}-${new Date().toISOString().replace(/[:.]/g, '-')}.sbproj.json`);
+  fs.renameSync(file, dest);
+  return { ok: true, trash };
+});
+ipcMain.handle('projects:openTrash', () => { const t = path.join(projDir(), '.trash'); fs.mkdirSync(t, { recursive: true }); return shell.openPath(t); });
+
+// ---------- semantic search (BGE-M3, local) ----------
+// Multilingual embeddings with BAAI bge-m3 (ONNX, int8, ~570 MB) via transformers.js on the CPU.
+// The model is downloaded once into the data folder; document embeddings are cached by content hash.
+const EMB_MODEL = 'Xenova/bge-m3';
+const crypto = require('crypto');
+let embedder = null, embedderLoading = null;
+const embState = { state: 'off', message: '', progress: 0 };
+const embCacheFile = () => path.join(app.getPath('userData'), 'index', 'bge-m3.json');
+let embCache = null;
+function loadEmbCache() {
+  if (embCache) return embCache;
+  try { embCache = JSON.parse(fs.readFileSync(embCacheFile(), 'utf8')); } catch { embCache = {}; }
+  return embCache;
+}
+let embSaveTimer = null;
+function saveEmbCache() {
+  clearTimeout(embSaveTimer);
+  embSaveTimer = setTimeout(() => { fs.mkdirSync(path.dirname(embCacheFile()), { recursive: true }); fs.writeFileSync(embCacheFile(), JSON.stringify(embCache)); }, 500);
+}
+const toB64 = arr => Buffer.from(new Float32Array(arr).buffer).toString('base64');
+const fromB64 = s => { const b = Buffer.from(s, 'base64'); return new Float32Array(b.buffer, b.byteOffset, b.length / 4); };
+function setEmbState(state, message, progress) { Object.assign(embState, { state, message: message || '', progress: progress || 0 }); send('search:state', embState); }
+
+function loadTransformers() {
+  // transformers.js imports "sharp" for image models only; the Windows build ships without it, so text models load with a stub.
+  const Module = require('module');
+  const orig = Module._load;
+  Module._load = function (request, ...rest) { if (request === 'sharp') return {}; return orig.call(this, request, ...rest); };
+  try { return require('@huggingface/transformers'); } finally { Module._load = orig; }
+}
+// Test mode only (SB_FAKE_EMBEDDINGS=1): deterministic character-trigram vectors, no model download.
+function fakeVec(t) {
+  const v = new Float32Array(256), s = ' ' + String(t).toLowerCase() + ' ';
+  for (let i = 0; i < s.length - 2; i++) { let h = 2166136261; for (let j = 0; j < 3; j++) { h ^= s.charCodeAt(i + j); h = Math.imul(h, 16777619); } v[(h >>> 0) % 256] += 1; }
+  let n = 0; v.forEach(x => { n += x * x; }); n = Math.sqrt(n) || 1;
+  return Array.from(v, x => x / n);
+}
+const FAKE = process.env.SB_FAKE_EMBEDDINGS === '1';
+async function getEmbedder() {
+  if (FAKE) { setEmbState('ready', 'test embeddings', 1); return async texts => ({ tolist: () => texts.map(fakeVec) }); }
+  if (embedder) return embedder;
+  if (embedderLoading) return embedderLoading;
+  embedderLoading = (async () => {
+    setEmbState('loading', 'Loading BGE-M3 (first time: ~570 MB download)…', 0);
+    const T = loadTransformers();
+    T.env.cacheDir = path.join(app.getPath('userData'), 'models');
+    T.env.allowLocalModels = false;
+    // download through Chromium's network stack: uses the Windows proxy settings and certificate store
+    T.env.fetch = (url, opts) => net.fetch(String(url), opts);
+    const files = {};
+    const ex = await T.pipeline('feature-extraction', EMB_MODEL, {
+      dtype: 'q8', device: 'cpu',
+      progress_callback: p => {
+        if (p && p.status === 'progress' && p.total) {
+          files[p.file] = [p.loaded || 0, p.total];
+          const all = Object.values(files), done = all.reduce((a, f) => a + f[0], 0), tot = all.reduce((a, f) => a + f[1], 0);
+          setEmbState('loading', `Downloading BGE-M3: ${(done / 1e6).toFixed(0)} / ${(tot / 1e6).toFixed(0)} MB`, tot ? done / tot : 0);
+        }
+      }
+    });
+    embedder = ex;
+    setEmbState('ready', 'BGE-M3 ready', 1);
+    return ex;
+  })();
+  try { return await embedderLoading; } catch (e) {
+    embedderLoading = null;
+    const msg = /fetch failed|ENOTFOUND|ECONN|ETIMEDOUT|net::ERR|Failed to fetch/i.test(String(e && (e.message + ' ' + (e.cause && e.cause.message)))) ? 'Could not download the BGE-M3 model from huggingface.co. Check the internet connection (or proxy) and try again.' : String(e.message || e);
+    setEmbState('error', msg); throw new Error(msg);
+  }
+}
+async function embedTexts(texts) {
+  const ex = await getEmbedder();
+  const out = [];
+  for (let i = 0; i < texts.length; i += 8) {
+    const t = await ex(texts.slice(i, i + 8).map(s => String(s).slice(0, 2000)), { pooling: 'cls', normalize: true });
+    out.push(...t.tolist());
+  }
+  return out;
+}
+const hashText = t => crypto.createHash('sha1').update(EMB_MODEL + '\n' + t).digest('hex').slice(0, 20);
+let indexing = false;
+ipcMain.handle('search:status', () => ({ ...embState, model: EMB_MODEL, cached: Object.keys(loadEmbCache()).length, enabled: readSettings().semanticSearch === true }));
+ipcMain.handle('search:prepare', async () => { await getEmbedder(); return { ...embState }; });
+// docs: [{ text }] -> indexes missing texts, returns their hashes in order
+ipcMain.handle('search:index', async (_e, docs) => {
+  const cache = loadEmbCache();
+  const list = (Array.isArray(docs) ? docs : []).map(d => String(d.text || '')).filter(Boolean);
+  const hashes = list.map(hashText);
+  const missing = [...new Set(hashes.map((h, i) => cache[h] ? null : i).filter(i => i !== null))];
+  if (missing.length && !indexing) {
+    indexing = true;
+    try {
+      for (let i = 0; i < missing.length; i += 16) {
+        const part = missing.slice(i, i + 16);
+        const vecs = await embedTexts(part.map(j => list[j]));
+        part.forEach((j, k) => { cache[hashes[j]] = toB64(vecs[k]); });
+        setEmbState('indexing', `Indexing ${Math.min(i + 16, missing.length)} / ${missing.length}`, Math.min(1, (i + 16) / missing.length));
+        saveEmbCache();
+      }
+      setEmbState('ready', 'Index up to date', 1);
+    } finally { indexing = false; }
+  }
+  return { hashes, indexed: hashes.filter(h => cache[h]).length, total: hashes.length };
+});
+// cosine similarity between the query and indexed documents (vectors are normalised, so dot product)
+ipcMain.handle('search:query', async (_e, { query, hashes }) => {
+  const cache = loadEmbCache();
+  const [q] = await embedTexts([String(query || '')]);
+  return (hashes || []).map(h => { const v = cache[h] && fromB64(cache[h]); if (!v) return null; let s = 0; for (let i = 0; i < v.length; i++) s += v[i] * q[i]; return s; });
+});
+
+// ---------- about ----------
+ipcMain.handle('about:info', () => ({ ...RELEASE, licenseText: loadLicenseText(), electron: process.versions.electron, chrome: process.versions.chrome, node: process.versions.node, platform: `${process.platform} ${process.arch}` }));
+ipcMain.handle('qr:svg', async (_e, text) => {
+  if (typeof text !== 'string' || text.length > 500) return null;
+  return QRCode.toString(text, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#0b0b0cff', light: '#ffffffff' } });
+});
+const MAILTO = /^mailto:[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+ipcMain.handle('shell:openExternal', (_e, url) => { if (typeof url === 'string' && (/^https:\/\//.test(url) || MAILTO.test(url))) return shell.openExternal(url); return false; });
+ipcMain.handle('shell:openPath', (_e, p) => { if (typeof p === 'string' && fs.existsSync(p)) return shell.openPath(p); return 'not found'; });
+
+// ---------- files ----------
+ipcMain.handle('file:save', async (_e, { content, suggestedName, filters }) => {
+  const r = await dialog.showSaveDialog(win, { defaultPath: suggestedName, filters });
+  if (r.canceled || !r.filePath) return null;
+  if (typeof content === 'string' && content.startsWith('data:')) fs.writeFileSync(r.filePath, Buffer.from(content.split(',')[1], 'base64'));
+  else fs.writeFileSync(r.filePath, content, 'utf8');
+  return r.filePath;
+});
+ipcMain.handle('file:open', async (_e, { filters }) => {
+  const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters });
+  if (r.canceled || !r.filePaths.length) return null;
+  return { path: r.filePaths[0], content: fs.readFileSync(r.filePaths[0], 'utf8') };
+});
+ipcMain.handle('dialog:pickFolder', async () => {
+  const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'] });
+  return r.canceled || !r.filePaths.length ? null : r.filePaths[0];
+});
+
+// Optional: official Azure icon pack (download it yourself from Microsoft's "Azure architecture icons" page).
+ipcMain.handle('icons:pick', async () => {
+  const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'] });
+  if (r.canceled || !r.filePaths.length) return null;
+  const s = readSettings(); s.iconFolder = r.filePaths[0]; writeSettings(s);
+  return loadIcons(r.filePaths[0]);
+});
+ipcMain.handle('icons:load', () => { const s = readSettings(); return s.iconFolder && fs.existsSync(s.iconFolder) ? loadIcons(s.iconFolder) : []; });
+function loadIcons(dir) {
+  const out = [];
+  const walk = (d, depth) => {
+    if (depth > 4 || out.length > 1500) return;
+    for (const f of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, f.name);
+      if (f.isDirectory()) walk(p, depth + 1);
+      else if (f.name.toLowerCase().endsWith('.svg')) { try { const svg = fs.readFileSync(p, 'utf8'); if (svg.length < 200000) out.push({ name: f.name, svg }); } catch { /* skip */ } }
+    }
+  };
+  walk(dir, 0);
+  return out;
+}
+
+// ---------- repositories ----------
+const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+function run(cmd, args, opts) {
+  return new Promise(resolve => {
+    execFile(cmd, args, Object.assign({ windowsHide: true, maxBuffer: 10 * 1024 * 1024 }, opts || {}), (err, stdout, stderr) => resolve({ ok: !err, code: err ? (err.code || 1) : 0, stdout: String(stdout || ''), stderr: String(stderr || ''), err }));
+  });
+}
+function writeFiles(root, files) {
+  const rootAbs = path.resolve(root);
+  for (const f of files) {
+    const rel = String(f.path || '').replace(/\\/g, '/');
+    if (!rel || rel.startsWith('/') || rel.split('/').includes('..')) throw new Error('Invalid file path: ' + rel);
+    const abs = path.resolve(rootAbs, rel);
+    if (!abs.startsWith(rootAbs + path.sep)) throw new Error('Path outside repository: ' + rel);
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    fs.writeFileSync(abs, f.encoding === 'base64' ? Buffer.from(f.content, 'base64') : String(f.content), f.encoding === 'base64' ? undefined : 'utf8');
+  }
+}
+ipcMain.handle('repo:writeLocal', async (_e, { parent, name, files, message }) => {
+  if (!SAFE_NAME.test(name || '')) throw new Error('Invalid repository name');
+  if (!parent || !fs.existsSync(parent)) throw new Error('Parent folder does not exist');
+  const root = path.join(parent, name);
+  const log = [];
+  fs.mkdirSync(root, { recursive: true });
+  writeFiles(root, files || []);
+  log.push(`Wrote ${files.length} files to ${root}`);
+  const git = await run('git', ['--version']);
+  if (!git.ok) { log.push('Git not found on this computer: files written without version control.'); return { path: root, log }; }
+  if (!fs.existsSync(path.join(root, '.git'))) {
+    let r = await run('git', ['init', '-b', 'main'], { cwd: root });
+    if (!r.ok) r = await run('git', ['init'], { cwd: root });
+    log.push(r.ok ? 'git init' : 'git init failed: ' + r.stderr.trim());
+  }
+  await run('git', ['add', '-A'], { cwd: root });
+  const who = await run('git', ['config', 'user.name'], { cwd: root });
+  const ident = who.stdout.trim() ? [] : ['-c', `user.name=${RELEASE.productName}`, '-c', 'user.email=simulator@speedbrain.ai'];
+  const c = await run('git', [...ident, 'commit', '-m', String(message || `Update from ${RELEASE.productName}`).slice(0, 200)], { cwd: root });
+  log.push(c.ok ? 'Committed: ' + (c.stdout.split('\n')[0] || 'ok') : (/nothing to commit/.test(c.stdout + c.stderr) ? 'Nothing changed since the last commit.' : 'git commit failed: ' + (c.stderr || c.stdout).trim()));
+  return { path: root, log };
+});
+
+async function gh(method, url, token, body) {
+  const res = await fetch('https://api.github.com' + url, { method, headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'speedbrain-cloud-simulator', 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  const text = await res.text(); let data = null; try { data = text ? JSON.parse(text) : null; } catch { data = { message: text }; }
+  return { status: res.status, ok: res.ok, data };
+}
+ipcMain.handle('repo:github', async (_e, { name, description, private: priv, files, localPath }) => {
+  const token = getGithubToken();
+  if (!token) throw new Error('No GitHub token configured (Settings).');
+  if (!SAFE_NAME.test(name || '')) throw new Error('Invalid repository name');
+  const log = [];
+  const me = await gh('GET', '/user', token);
+  if (!me.ok) throw new Error('GitHub authentication failed: ' + (me.data && me.data.message));
+  const owner = readSettings().githubOwner || me.data.login;
+  const isOrg = owner.toLowerCase() !== String(me.data.login).toLowerCase();
+  let repo = await gh('GET', `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`, token);
+  if (repo.status === 404) {
+    repo = await gh('POST', isOrg ? `/orgs/${encodeURIComponent(owner)}/repos` : '/user/repos', token, { name, description: String(description || '').slice(0, 300), private: priv !== false, auto_init: false });
+    if (!repo.ok) throw new Error('Could not create repository: ' + (repo.data && repo.data.message));
+    log.push('Created ' + repo.data.html_url);
+  } else if (repo.ok) log.push('Using existing ' + repo.data.html_url);
+  else throw new Error('GitHub: ' + (repo.data && repo.data.message));
+  const full = repo.data.full_name, url = repo.data.html_url;
+  // prefer pushing the local Git history when a local repository exists
+  const git = await run('git', ['--version']);
+  if (localPath && fs.existsSync(path.join(localPath, '.git')) && git.ok) {
+    const remote = `https://github.com/${full}.git`;
+    const has = await run('git', ['remote', 'get-url', 'origin'], { cwd: localPath });
+    if (!has.ok) await run('git', ['remote', 'add', 'origin', remote], { cwd: localPath });
+    const header = 'AUTHORIZATION: basic ' + Buffer.from('x-access-token:' + token).toString('base64');
+    const p = await run('git', ['-c', 'http.extraheader=' + header, 'push', '-u', 'origin', 'HEAD:main'], { cwd: localPath });
+    if (p.ok) { log.push('Pushed local history to ' + remote); return { url, log }; }
+    log.push('git push failed, uploading files through the API instead: ' + (p.stderr || '').split('\n').filter(l => !/AUTHORIZATION/i.test(l))[0]);
+  }
+  let n = 0;
+  for (const f of files || []) {
+    const rel = String(f.path).replace(/\\/g, '/');
+    if (rel.split('/').includes('..')) continue;
+    const ep = `/repos/${full}/contents/${rel.split('/').map(encodeURIComponent).join('/')}`;
+    const cur = await gh('GET', ep, token);
+    const content = f.encoding === 'base64' ? f.content : Buffer.from(String(f.content), 'utf8').toString('base64');
+    const r = await gh('PUT', ep, token, { message: `${cur.ok ? 'Update' : 'Add'} ${rel} (${RELEASE.productName})`, content, sha: cur.ok && cur.data ? cur.data.sha : undefined });
+    if (!r.ok) log.push(`  ${rel}: ${r.data && r.data.message}`); else n++;
+  }
+  log.push(`Uploaded ${n} of ${(files || []).length} files.`);
+  return { url, log };
+});
+
+// ---------- Azure CLI ----------
+const AZ = isWin ? 'az.cmd' : 'az';
+const SAFE_ARG = /^[A-Za-z0-9._\-()/:\\ ]+$/;
+const quote = a => (isWin && /\s/.test(a) ? `"${a}"` : a);
+ipcMain.handle('az:check', async () => {
+  const v = await run(AZ, ['version', '-o', 'json'], { shell: isWin });
+  if (!v.ok) return { ok: false, message: 'Azure CLI not found. Install it from https://aka.ms/azcli and run "az login".' };
+  let ver = ''; try { ver = JSON.parse(v.stdout)['azure-cli']; } catch { /* ignore */ }
+  const acc = await run(AZ, ['account', 'show', '-o', 'json'], { shell: isWin });
+  if (!acc.ok) return { ok: false, message: `Azure CLI ${ver} found, but not signed in: run "az login" in a terminal first.` };
+  let a = {}; try { a = JSON.parse(acc.stdout); } catch { /* ignore */ }
+  return { ok: true, message: `Azure CLI ${ver} · signed in as ${a.user && a.user.name} · subscription ${a.name} (${a.id})` };
+});
+ipcMain.handle('az:run', async (_e, { action, files, project }) => {
+  const s = readSettings();
+  const rg = s.azResourceGroup || 'rg-sbsim-demo', loc = s.azLocation || 'germanywestcentral', stack = s.azStack || 'stack-sbsim', sub = s.azSubscription || '';
+  for (const v of [rg, loc, stack, sub].filter(Boolean)) if (!/^[A-Za-z0-9._\-()]+$/.test(v)) throw new Error('Invalid Azure setting: ' + v);
+  if (!['whatif', 'deploy', 'destroy'].includes(action)) throw new Error('Unknown action');
+  const dir = path.join(app.getPath('userData'), 'deployments', String(project || 'sbsim').replace(/[^A-Za-z0-9._-]/g, '-'));
+  fs.mkdirSync(dir, { recursive: true });
+  writeFiles(dir, (files || []).filter(f => f.path.startsWith('infra/')));
+  const main = path.join(dir, 'infra', 'main.bicep'), params = path.join(dir, 'infra', 'main.bicepparam');
+  if (action !== 'whatif') {
+    const r = await dialog.showMessageBox(win, { type: 'warning', buttons: ['Cancel', action === 'deploy' ? 'Deploy' : 'Destroy'], defaultId: 0, cancelId: 0, title: 'Confirm Azure change', message: action === 'deploy' ? `Deploy the stack "${stack}" to resource group "${rg}"?` : `Destroy the stack "${stack}" and delete every resource it manages in "${rg}"?`, detail: `Location: ${loc}${sub ? '\nSubscription: ' + sub : ''}\nThis creates or deletes real, billable Azure resources.` });
+    if (r.response !== 1) return { code: -1, cancelled: true };
+  }
+  const subArgs = sub ? ['--subscription', sub] : [];
+  const steps = [];
+  if (action !== 'destroy') steps.push(['group', 'create', '--name', rg, '--location', loc, '--output', 'none', ...subArgs]);
+  if (action === 'whatif') steps.push(['deployment', 'group', 'what-if', '--resource-group', rg, '--template-file', main, '--parameters', params, ...subArgs]);
+  if (action === 'deploy') steps.push(['stack', 'group', 'create', '--name', stack, '--resource-group', rg, '--template-file', main, '--parameters', params, '--action-on-unmanage', 'deleteAll', '--deny-settings-mode', 'none', '--yes', ...subArgs]);
+  if (action === 'destroy') steps.push(['stack', 'group', 'delete', '--name', stack, '--resource-group', rg, '--action-on-unmanage', 'deleteAll', '--yes', ...subArgs]);
+  let code = 0;
+  for (const args of steps) {
+    if (!args.every(a => SAFE_ARG.test(a))) throw new Error('Unsafe argument');
+    send('az:out', `$ az ${args.join(' ')}\n`);
+    code = await new Promise(resolve => {
+      const p = spawn(AZ, args.map(quote), { shell: isWin, windowsHide: true, cwd: dir });
+      p.stdout.on('data', d => send('az:out', d.toString()));
+      p.stderr.on('data', d => send('az:out', d.toString()));
+      p.on('close', c => resolve(c == null ? 1 : c));
+      p.on('error', err => { send('az:out', 'ERROR: ' + err.message + '\n'); resolve(1); });
+    });
+    if (code !== 0) break;
+  }
+  return { code };
+});
+
+// ---------- LLM ----------
+ipcMain.handle('llm:chat', async (_e, { system, user, maxTokens }) => {
+  const s = readSettings();
+  const key = getKey();
+  if (!key) throw new Error('No API key configured. Open Settings and add one.');
+  const provider = s.provider || 'anthropic';
+  const max = maxTokens || 4000;
+  let res, data;
+  if (provider === 'anthropic') {
+    res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+      body: JSON.stringify({ model: s.model || 'claude-sonnet-5-5', max_tokens: max, system, messages: [{ role: 'user', content: user }] })
+    });
+    data = await res.json();
+    if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
+    return (data.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n');
+  }
+  const messages = [{ role: 'system', content: system }, { role: 'user', content: user }];
+  if (provider === 'openai') {
+    res = await fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, body: JSON.stringify({ model: s.model || 'gpt-4o', messages, response_format: { type: 'json_object' } }) });
+  } else if (provider === 'azure') {
+    if (!s.azureEndpoint || !s.azureDeployment) throw new Error('Azure OpenAI endpoint and deployment are required.');
+    const base = s.azureEndpoint.replace(/\/+$/, '');
+    const url = `${base}/openai/deployments/${encodeURIComponent(s.azureDeployment)}/chat/completions?api-version=${encodeURIComponent(s.azureApiVersion || '2024-10-21')}`;
+    res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'api-key': key }, body: JSON.stringify({ messages, response_format: { type: 'json_object' } }) });
+  } else throw new Error('Unknown provider ' + provider);
+  data = await res.json();
+  if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
+  return data.choices?.[0]?.message?.content || '';
+});

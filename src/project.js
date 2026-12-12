@@ -1,0 +1,389 @@
+// Projects: goals, KPIs, stakeholders, architecture decisions (ADRs), constraints
+// and a Git repository as source of truth (local folder and/or GitHub).
+'use strict';
+
+(function () {
+  const core = window.SB.core;
+  const { S, $, $$, esc, toast } = core;
+  const bus = window.SB.bus;
+
+  // KPI metric keys produced by the simulations
+  const METRICS = {
+    'security.score': { label: 'Security score (simulation)', unit: 'pts', dir: 'max' },
+    'gpu.provisionMinutes': { label: 'GPU order to ready', unit: 'min', dir: 'min' },
+    'gpu.monthlyCost': { label: 'GPU cost per month', unit: 'EUR', dir: 'min' },
+    'gpu.utilization': { label: 'GPU utilisation', unit: '%', dir: 'max' },
+    'chat.p95LatencyMs': { label: 'Chat p95 latency', unit: 'ms', dir: 'min' },
+    'chat.groundedness': { label: 'Groundedness (1-5)', unit: '', dir: 'max' },
+    'chat.costPer1k': { label: 'Cost per 1,000 chats', unit: 'EUR', dir: 'min' },
+    'chat.safetyBlockRate': { label: 'Harmful prompts blocked', unit: '%', dir: 'max' },
+    'ml.f1': { label: 'Model F1 score', unit: '', dir: 'max' },
+    'ml.accuracy': { label: 'Model accuracy', unit: '', dir: 'max' },
+    'ml.fairnessGap': { label: 'Fairness gap (accuracy)', unit: '', dir: 'min' },
+    'deploy.minutes': { label: 'Rebuild time (deployment stack)', unit: 'min', dir: 'min' }
+  };
+
+  const KPI_PRESETS = {
+    common: [
+      { name: 'Security score', metric: 'security.score', target: 90, category: 'Security' },
+      { name: 'Rebuild from code', metric: 'deploy.minutes', target: 45, category: 'Operability' }
+    ],
+    'gpu-platform': [
+      { name: 'GPU ready after order', metric: 'gpu.provisionMinutes', target: 60, category: 'Service level' },
+      { name: 'GPU budget per month', metric: 'gpu.monthlyCost', target: 20000, category: 'Cost' },
+      { name: 'GPU utilisation', metric: 'gpu.utilization', target: 70, category: 'Efficiency' }
+    ],
+    'hybrid-chatbot': [
+      { name: 'Answer latency p95', metric: 'chat.p95LatencyMs', target: 3500, category: 'Performance' },
+      { name: 'Groundedness', metric: 'chat.groundedness', target: 4, category: 'Quality' },
+      { name: 'Cost per 1,000 conversations', metric: 'chat.costPer1k', target: 25, category: 'Cost' },
+      { name: 'Harmful prompts blocked', metric: 'chat.safetyBlockRate', target: 98, category: 'Safety' }
+    ],
+    mlops: [
+      { name: 'F1 score on hold-out set', metric: 'ml.f1', target: 0.85, category: 'Model quality' },
+      { name: 'Accuracy', metric: 'ml.accuracy', target: 0.88, category: 'Model quality' },
+      { name: 'Max accuracy gap between groups', metric: 'ml.fairnessGap', target: 0.05, category: 'Responsible AI' }
+    ]
+  };
+  KPI_PRESETS.baseline = KPI_PRESETS['hybrid-chatbot'];
+
+  const STAKEHOLDER_PRESET = [
+    { name: 'CIO', role: 'Sponsor, budget', power: 5, interest: 4, expectations: 'Business value, predictable cost' },
+    { name: 'CISO', role: 'Security sign-off', power: 5, interest: 5, expectations: 'No public exposure, detection, audit trail' },
+    { name: 'Data Protection Officer', role: 'GDPR / DPIA', power: 4, interest: 5, expectations: 'EU data residency, purpose limitation' },
+    { name: 'Works council', role: 'Co-determination (employee data)', power: 4, interest: 3, expectations: 'No performance monitoring of employees' },
+    { name: 'Business owner', role: 'Product owner', power: 3, interest: 5, expectations: 'Fast, correct answers for users' },
+    { name: 'Platform team', role: 'Landing zone owner', power: 3, interest: 4, expectations: 'Standardised, automatable workloads' },
+    { name: 'AI workload team', role: 'Builds and runs the solution', power: 2, interest: 5, expectations: 'Quota, self-service, good tooling' },
+    { name: 'End users', role: 'Employees', power: 1, interest: 4, expectations: 'Useful, trustworthy assistant' }
+  ];
+  const ADR_PRESET = [
+    { title: 'Azure landing zone with hub-and-spoke network', context: 'Several AI workloads need shared connectivity to the campus and central egress control.', decision: 'Use the ALZ management group hierarchy, a hub VNet with Azure Firewall and one spoke subscription per workload.', consequences: 'Central platform team; each workload gets isolation, own quota and cost transparency.' },
+    { title: 'Private endpoints for all PaaS services', context: 'Data and models must not be reachable from the internet.', decision: 'Disable public network access and use private endpoints with central privatelink DNS zones.', consequences: 'DNS forwarding from campus is mandatory; deployments fail if policy is violated.' },
+    { title: 'Keyless authentication with managed identities', context: 'API keys leak in code, tickets and chats.', decision: 'Set disableLocalAuth on AI and data services and grant data-plane RBAC roles to managed identities.', consequences: 'No secrets to rotate; every call is attributable.' },
+    { title: 'Data Zone EU model deployments', context: 'Prompts can contain personal data (GDPR).', decision: 'Deploy models as Data Zone EU or regional deployments in EU regions; deny other regions by policy.', consequences: 'Some models or quotas arrive later than in Global deployments.' },
+    { title: 'Bicep deployment stacks as the unit of rebuild', context: 'Environments must be destroyed and rebuilt reproducibly (demos, DR, cost).', decision: 'Deploy each workload as a deployment stack from the Git repository via a pipeline with OIDC.', consequences: 'Manual portal changes are overwritten; everything lives in code.' }
+  ];
+
+  function uid() { return Math.random().toString(36).slice(2, 10); }
+  function newProject(o) {
+    o = o || {};
+    const bp = o.blueprint || 'baseline';
+    const kpis = KPI_PRESETS.common.concat(KPI_PRESETS[bp] || []).map(k => Object.assign({ id: uid(), unit: METRICS[k.metric] ? METRICS[k.metric].unit : '', actual: null, status: 'open' }, k));
+    return {
+      id: uid(), name: o.name || 'New AI solution', customer: o.customer || 'Contoso AG', description: o.description || '',
+      blueprint: bp, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+      goals: o.goals || ['Employees get trustworthy AI assistance on company data', 'All data stays in the EU and on private networks', 'The environment can be rebuilt from code in under an hour'],
+      constraints: o.constraints || ['Microsoft Azure, EU regions only', 'Existing campus connectivity via ExpressRoute', 'Entra ID as the only identity provider', 'EU AI Act and GDPR apply'],
+      kpis, stakeholders: JSON.parse(JSON.stringify(STAKEHOLDER_PRESET)),
+      adrs: ADR_PRESET.map((a, i) => Object.assign({ id: 'ADR-' + String(i + 1).padStart(3, '0'), status: 'Accepted', date: new Date().toISOString().slice(0, 10) }, a)),
+      repo: { mode: 'none', localPath: '', url: '', name: slug(o.name || 'new-ai-solution'), lastSync: null },
+      simulations: []
+    };
+  }
+  function slug(s) { return String(s).toLowerCase().normalize('NFKD').replace(/[^\w\s-]/g, '').trim().replace(/[\s_]+/g, '-').replace(/-+/g, '-').slice(0, 60) || 'project'; }
+
+  // --------------------------------------------------------------- KPI evaluation
+  function evalKpi(k) {
+    if (k.actual == null || k.actual === '') return 'open';
+    const dir = (METRICS[k.metric] || {}).dir || k.direction || 'max';
+    const a = Number(k.actual), t = Number(k.target);
+    return (dir === 'min' ? a <= t : a >= t) ? 'pass' : 'fail';
+  }
+  function recordSim(type, metrics, passed, summary) {
+    if (!S.project) return;
+    S.project.simulations.unshift({ type, at: new Date().toISOString(), passed: !!passed, metrics, summary: summary || '' });
+    S.project.simulations = S.project.simulations.slice(0, 40);
+    Object.entries(metrics || {}).forEach(([key, val]) => {
+      const r = Math.abs(val) >= 100 ? Math.round(val) : Math.abs(val) >= 10 ? Math.round(val * 10) / 10 : Math.round(val * 1000) / 1000;
+      S.project.kpis.filter(k => k.metric === key).forEach(k => { k.actual = r; k.status = evalKpi(k); });
+    });
+    touch();
+  }
+  function touch() { if (S.project) S.project.updatedAt = new Date().toISOString(); renderTab(); bus.emit('project:changed'); autosave(); }
+
+  // --------------------------------------------------------------- persistence
+  // Projects are kept in the library (one file per project in the data folder); the last one opens at start.
+  let saveTimer = null;
+  function autosave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveNow, 600);
+  }
+  async function saveNow() {
+    clearTimeout(saveTimer); saveTimer = null;
+    if (!S.project) return;
+    try { await window.SB.host.projectsSave(bundle()); localStorage.setItem('sbsim.lastProjectId', S.project.id); } catch (e) { console.warn('autosave', e); }
+  }
+  bus.on('model:changed', autosave);
+  function bundle() { return { app: 'speedbrain-cloud-simulator', version: 2, savedAt: new Date().toISOString(), project: S.project, model: S.model }; }
+  function applyBundle(d, label) {
+    const m = core.normalizeModel(d.model || d);
+    const p = d.project || newProject({ name: label || 'Imported architecture' });
+    ensureShape(p);
+    S.project = p;
+    core.loadModel(m, { name: p.name, description: p.description || (p.customer ? 'Customer: ' + p.customer : '') });
+    touch();
+  }
+  function ensureShape(p) {
+    ['goals', 'constraints', 'kpis', 'stakeholders', 'adrs', 'simulations'].forEach(k => { if (!Array.isArray(p[k])) p[k] = []; });
+    p.repo = Object.assign({ mode: 'none', localPath: '', url: '', name: slug(p.name || 'project') }, p.repo || {});
+  }
+  async function save() {
+    const name = (S.project ? S.project.repo.name || slug(S.project.name) : 'architecture') + '.sbproj.json';
+    const p = await window.host.saveFile(JSON.stringify(bundle(), null, 2), name, [{ name: `${window.SB.appName()} project`, extensions: ['json'] }]);
+    if (p) toast('Project saved: ' + p, 'good');
+  }
+  async function open() {
+    const f = await window.host.openFile([{ name: `${window.SB.appName()} project / architecture`, extensions: ['json'] }]);
+    if (!f) return;
+    try { applyBundle(JSON.parse(f.content), f.path.split(/[\\/]/).pop().replace(/\.(sbproj|azsim)?\.?json$/, '')); toast('Opened ' + f.path.split(/[\\/]/).pop(), 'good'); }
+    catch (err) { toast('Could not open: ' + err.message, 'err'); }
+  }
+  async function restoreLast() {
+    // migrate the single autosaved project of earlier versions into the library
+    try {
+      const legacy = JSON.parse(localStorage.getItem('sbsim.lastProject') || 'null');
+      if (legacy && legacy.model && legacy.project && legacy.project.id) { await window.SB.host.projectsSave(legacy); localStorage.setItem('sbsim.lastProjectId', legacy.project.id); localStorage.removeItem('sbsim.lastProject'); }
+    } catch (e) { /* ignore */ }
+    const id = localStorage.getItem('sbsim.lastProjectId');
+    if (id) { try { applyBundle(await window.SB.host.projectsLoad(id)); return true; } catch (e) { /* deleted or missing */ } }
+    try { const list = await window.SB.host.projectsList(); if (list.length) { applyBundle(await window.SB.host.projectsLoad(list[0].id)); return true; } } catch (e) { /* ignore */ }
+    return false;
+  }
+  async function openFromLibrary(id) {
+    if (S.project && S.project.id === id) return;
+    await saveNow();
+    if (window.SB.levels) { window.SB.levels.focus.nodeId = null; window.SB.levels.focus.blockId = null; }
+    applyBundle(await window.SB.host.projectsLoad(id));
+    await saveNow();
+    bus.emit('project:switched', id);
+  }
+
+  // --------------------------------------------------------------- project library dialog (open / delete)
+  async function libraryDialog(note) {
+    const list = await window.SB.host.projectsList();
+    const cur = S.project && S.project.id;
+    $('#modalCard').className = 'modal-card wide';
+    $('#modalCard').innerHTML = `<h2>Projects</h2><div class="muted" style="margin-bottom:10px">Saved automatically. Deleted projects move to the trash folder, so they can be recovered from there.${note ? ' <b style="color:var(--primary)">' + esc(note) + '</b>' : ''}</div>
+      <input id="pl-filter" type="search" placeholder="Filter projects…" style="width:100%;margin-bottom:8px">
+      <div style="max-height:56vh;overflow:auto"><table class="plib"><thead><tr><th>Project</th><th>Customer</th><th>Components</th><th>Updated</th><th></th></tr></thead><tbody>
+      ${list.map(p => `<tr data-row="${esc(p.id)}" class="${p.id === cur ? 'cur' : ''}"><td><b>${esc(p.name)}</b>${p.id === cur ? ' <span class="status pass">open</span>' : ''}</td><td>${esc(p.customer)}</td><td>${p.nodes}</td><td class="muted">${esc(String(p.updatedAt).slice(0, 16).replace('T', ' '))}</td>
+        <td style="text-align:right;white-space:nowrap"><button data-open="${esc(p.id)}" ${p.id === cur ? 'disabled' : ''}>Open</button> <button class="danger" data-del="${esc(p.id)}">Delete</button></td></tr>`).join('') || '<tr><td colspan="5" class="muted">No projects yet.</td></tr>'}
+      </tbody></table></div>
+      <div class="actions"><button id="pl-trash" style="margin-right:auto">Open trash folder</button>${cur ? '<button id="pl-edit">Edit current project…</button><button id="pl-export">Save copy as file…</button>' : ''}<button id="pl-import">Import file…</button><button id="pl-new">New project…</button><button id="pl-close" class="primary">Close</button></div>`;
+    $('#modal').classList.remove('hidden');
+    $('#pl-close').onclick = core.closeModal;
+    $('#pl-new').onclick = wizard;
+    $('#pl-import').onclick = async () => { core.closeModal(); await open(); };
+    $('#pl-trash').onclick = () => window.SB.host.projectsOpenTrash();
+    if ($('#pl-edit')) $('#pl-edit').onclick = () => { core.showTab('project'); editor('general'); };
+    if ($('#pl-export')) $('#pl-export').onclick = save;
+    $('#pl-filter').addEventListener('input', () => { const q = $('#pl-filter').value.toLowerCase(); $$('#modalCard [data-row]').forEach(r => { r.style.display = r.textContent.toLowerCase().includes(q) ? '' : 'none'; }); });
+    $$('#modalCard [data-open]').forEach(b => b.onclick = async () => { await openFromLibrary(b.dataset.open); core.closeModal(); toast('Opened ' + S.project.name, 'good'); });
+    $$('#modalCard [data-del]').forEach(b => b.onclick = () => {
+      const id = b.dataset.del, row = b.closest('tr'), p = list.find(x => x.id === id);
+      const cell = row.lastElementChild;
+      row.classList.add('confirm');
+      cell.innerHTML = `<span style="margin-right:8px">Delete <b>${esc(p.name)}</b>?</span><button data-no>Cancel</button> <button class="danger" data-yes>Delete</button>`;
+      cell.querySelector('[data-no]').onclick = () => libraryDialog();
+      cell.querySelector('[data-yes]').onclick = async () => {
+        const wasCurrent = id === cur;
+        if (wasCurrent) clearTimeout(saveTimer);
+        const r = await window.SB.host.projectsDelete(id);
+        if (!r || !r.ok) { toast('Could not delete: ' + (r && r.message || 'unknown error'), 'err'); return; }
+        if (wasCurrent) {
+          const rest = (await window.SB.host.projectsList());
+          if (rest.length) applyBundle(await window.SB.host.projectsLoad(rest[0].id));
+          else { S.project = newProject({ name: 'New AI solution', blueprint: 'baseline' }); core.loadScenario('blank'); touch(); }
+          await saveNow();
+        }
+        bus.emit('project:deleted', id);
+        libraryDialog(`"${p.name}" moved to the trash folder.`);
+      };
+    });
+  }
+
+  // --------------------------------------------------------------- wizard: new project
+  function wizard() {
+    const bps = window.Scenarios.SCENARIOS.filter(s => s.group !== 'Challenges');
+    $('#modalCard').className = 'modal-card wide';
+    $('#modalCard').innerHTML = `<h2>New project</h2><div class="muted" style="margin-bottom:14px">A project bundles the customer's goals, KPIs, stakeholders and decisions with the architecture map. The Git repository becomes the source of truth for documents and deployment plans.</div>
+      <div class="grid2">
+        <div class="field"><label>Project name</label><input id="w-name" type="text" value="AI assistant for engineering"></div>
+        <div class="field"><label>Customer / department</label><input id="w-cust" type="text" value="Contoso AG, Engineering"></div>
+      </div>
+      <div class="field"><label>Description (what should the IT solution do?)</label><textarea id="w-desc" rows="3">Engineers ask questions about internal standards, test reports and SAP data in Teams; answers cite their sources and respect document permissions.</textarea></div>
+      <div class="field"><label>Start from blueprint</label><div class="order-cards" id="w-bps">${bps.map((b, i) => `<div class="order-card ${b.id === 'hybrid-chatbot' ? 'on' : ''}" data-bp="${b.id}"><b>${esc(b.name)}</b><div class="muted" style="margin-top:4px;font-size:11.5px;line-height:1.4">${esc(b.description)}</div></div>`).join('')}</div></div>
+      <div class="field"><label>Goals (one per line)</label><textarea id="w-goals" rows="3">Employees get trustworthy AI assistance on company data
+All data stays in the EU and on private networks
+The environment can be rebuilt from code in under an hour</textarea></div>
+      <div class="section-title">Source of truth</div>
+      <div class="grid2">
+        <div class="field"><label>Repository</label><select id="w-repo"><option value="none">Decide later</option><option value="local">Local Git repository</option><option value="github">GitHub (online)</option><option value="both">Local + GitHub</option></select></div>
+        <div class="field"><label>Repository name</label><input id="w-repname" type="text" value="ai-assistant-engineering"></div>
+      </div>
+      <div class="muted">Presets for KPIs (from the blueprint), stakeholders and five starter ADRs are added and can be edited afterwards.</div>
+      <div class="actions"><button id="w-cancel">Cancel</button><button id="w-create" class="primary">Create project</button></div>`;
+    let bp = 'hybrid-chatbot';
+    $$('#w-bps .order-card').forEach(c => c.onclick = () => { $$('#w-bps .order-card').forEach(x => x.classList.remove('on')); c.classList.add('on'); bp = c.dataset.bp; });
+    $('#w-name').oninput = () => { $('#w-repname').value = slug($('#w-name').value); };
+    $('#w-cancel').onclick = core.closeModal;
+    $('#w-create').onclick = async () => {
+      const p = newProject({ name: $('#w-name').value.trim(), customer: $('#w-cust').value.trim(), description: $('#w-desc').value.trim(), blueprint: bp, goals: $('#w-goals').value.split('\n').map(x => x.trim()).filter(Boolean) });
+      p.repo.mode = $('#w-repo').value; p.repo.name = slug($('#w-repname').value || p.name);
+      S.project = p;
+      core.loadScenario(bp);
+      core.S.scenario = { name: p.name, description: p.description };
+      $('#scenarioCard').innerHTML = `<b>${esc(p.name)}</b>${esc(p.customer)} · blueprint: ${esc(bps.find(b => b.id === bp).name)}`;
+      core.closeModal(); touch(); core.showTab('project');
+      toast('Project created. Edit KPIs, stakeholders and decisions in the Project tab.', 'good');
+      if (p.repo.mode !== 'none') setTimeout(() => repoDialog(), 400);
+    };
+    $('#modal').classList.remove('hidden');
+  }
+
+  // --------------------------------------------------------------- project tab
+  function renderTab() {
+    const el = $('#tab-project'); if (!el) return;
+    const p = S.project;
+    $('#projectLine').textContent = p ? `${p.name} · ${p.customer}` : 'no project';
+    if (!p) { el.innerHTML = `<div class="empty">No project yet.<br><button class="primary" id="pt-new" style="margin-top:10px">New project…</button></div>`; $('#pt-new').onclick = wizard; return; }
+    const kStatus = s => `<span class="status ${s}">${s === 'pass' ? 'met' : s === 'fail' ? 'missed' : 'open'}</span>`;
+    el.innerHTML = `<div class="p-title">${esc(p.name)}</div><div class="p-sub">${esc(p.customer)} · updated ${esc(p.updatedAt.slice(0, 16).replace('T', ' '))}</div>
+      <div class="muted" style="margin:8px 0;line-height:1.5">${esc(p.description)}</div>
+      <div class="row"><button id="pt-edit" class="primary">Edit project…</button><button id="pt-lib">Projects…</button><button id="pt-repo">Repository…</button><button id="pt-arch">arc42 view ↑</button></div>
+      <div class="section-title">KPIs <span class="spacer"></span><button class="linkbtn" id="pt-kpi">edit</button></div>
+      <table class="t"><tr><th>KPI</th><th>Target</th><th>Actual</th><th></th></tr>${p.kpis.map(k => `<tr><td>${esc(k.name)}</td><td>${esc(k.target)} ${esc(k.unit || '')}</td><td>${k.actual == null ? '–' : esc(k.actual)}</td><td>${kStatus(k.status || evalKpi(k))}</td></tr>`).join('')}</table>
+      <div class="section-title">Goals</div><ul style="margin:0;padding-left:18px;line-height:1.6">${p.goals.map(g => `<li>${esc(g)}</li>`).join('')}</ul>
+      <div class="section-title">Decisions (${p.adrs.length}) <span class="spacer"></span><button class="linkbtn" id="pt-adr">edit</button></div>
+      ${p.adrs.map(a => `<div style="margin-bottom:5px"><b>${esc(a.id)}</b> ${esc(a.title)} <span class="status open">${esc(a.status)}</span></div>`).join('')}
+      <div class="section-title">Stakeholders (${p.stakeholders.length}) <span class="spacer"></span><button class="linkbtn" id="pt-sh">edit</button></div>
+      <div class="chips">${p.stakeholders.map(s => `<span class="pill">${esc(s.name)}</span>`).join('')}</div>
+      <div class="section-title">Repository</div>
+      <div class="muted" style="line-height:1.6">${p.repo.mode === 'none' ? 'Not connected yet.' : `Mode: ${esc(p.repo.mode)}<br>${p.repo.localPath ? 'Local: ' + esc(p.repo.localPath) + '<br>' : ''}${p.repo.url ? 'Online: ' + esc(p.repo.url) + '<br>' : ''}Last sync: ${esc(p.repo.lastSync ? p.repo.lastSync.slice(0, 16).replace('T', ' ') : 'never')}`}</div>
+      <div class="section-title">Simulation log</div>
+      ${p.simulations.length ? p.simulations.slice(0, 8).map(r => `<div style="margin-bottom:4px"><span class="status ${r.passed ? 'pass' : 'fail'}">${r.passed ? 'pass' : 'fail'}</span> ${esc(r.type)} <span class="muted">${esc(r.at.slice(5, 16).replace('T', ' '))}</span></div>`).join('') : '<div class="muted">No simulations yet.</div>'}`;
+    $('#pt-edit').onclick = () => editor('general');
+    $('#pt-kpi').onclick = () => editor('kpis');
+    $('#pt-adr').onclick = () => editor('adrs');
+    $('#pt-sh').onclick = () => editor('stakeholders');
+    $('#pt-repo').onclick = repoDialog;
+    $('#pt-lib').onclick = () => libraryDialog();
+    $('#pt-arch').onclick = () => window.SB.levels.go('architecture');
+  }
+
+  // --------------------------------------------------------------- full editor
+  function editor(tab) {
+    const p = S.project; if (!p) return wizard();
+    const draft = JSON.parse(JSON.stringify(p));
+    $('#modalCard').className = 'modal-card xwide';
+    const tabs = [['general', 'General'], ['kpis', 'Goals and KPIs'], ['stakeholders', 'Stakeholders'], ['adrs', 'Decisions (ADR)'], ['constraints', 'Constraints']];
+    const draw = t => {
+      const metricOpts = k => `<option value="">manual</option>` + Object.entries(METRICS).map(([key, m]) => `<option value="${key}" ${k.metric === key ? 'selected' : ''}>${esc(m.label)}</option>`).join('');
+      let body = '';
+      if (t === 'general') body = `<div class="grid2"><div class="field"><label>Name</label><input data-f="name" type="text" value="${esc(draft.name)}"></div><div class="field"><label>Customer / department</label><input data-f="customer" type="text" value="${esc(draft.customer)}"></div></div><div class="field"><label>Description</label><textarea data-f="description" rows="4">${esc(draft.description)}</textarea></div>`;
+      if (t === 'kpis') body = `<div class="field"><label>Goals (one per line)</label><textarea data-list="goals" rows="4">${esc(draft.goals.join('\n'))}</textarea></div>
+        <table class="t"><tr><th>KPI</th><th>Category</th><th>Measured by</th><th>Target</th><th>Unit</th><th>Actual</th><th></th></tr>
+        ${draft.kpis.map((k, i) => `<tr data-i="${i}"><td><input data-k="name" type="text" value="${esc(k.name)}"></td><td><input data-k="category" type="text" value="${esc(k.category || '')}"></td><td><select data-k="metric">${metricOpts(k)}</select></td><td><input data-k="target" type="number" step="any" value="${esc(k.target)}"></td><td><input data-k="unit" type="text" value="${esc(k.unit || '')}" style="width:60px"></td><td><input data-k="actual" type="text" value="${k.actual == null ? '' : esc(k.actual)}" style="width:80px"></td><td><button class="linkbtn" data-del="${i}">remove</button></td></tr>`).join('')}</table>
+        <div class="row"><button id="e-addkpi">+ KPI</button></div><div class="hint">KPIs bound to a simulation metric are filled in automatically when you run the matching simulation; manual KPIs are set here.</div>`;
+      if (t === 'stakeholders') body = `<table class="t"><tr><th>Stakeholder</th><th>Role</th><th>Power 1-5</th><th>Interest 1-5</th><th>Expectations</th><th></th></tr>
+        ${draft.stakeholders.map((s, i) => `<tr data-i="${i}"><td><input data-s="name" type="text" value="${esc(s.name)}"></td><td><input data-s="role" type="text" value="${esc(s.role)}"></td><td><input data-s="power" type="number" min="1" max="5" value="${esc(s.power)}" style="width:64px"></td><td><input data-s="interest" type="number" min="1" max="5" value="${esc(s.interest)}" style="width:64px"></td><td><input data-s="expectations" type="text" value="${esc(s.expectations)}"></td><td><button class="linkbtn" data-sdel="${i}">remove</button></td></tr>`).join('')}</table><div class="row"><button id="e-addsh">+ Stakeholder</button></div>`;
+      if (t === 'adrs') body = draft.adrs.map((a, i) => `<div class="card" style="margin-bottom:10px" data-i="${i}"><div class="grid3"><div class="field"><label>ID</label><input data-a="id" type="text" value="${esc(a.id)}"></div><div class="field"><label>Status</label><select data-a="status">${['Proposed', 'Accepted', 'Superseded', 'Rejected'].map(x => `<option ${x === a.status ? 'selected' : ''}>${x}</option>`).join('')}</select></div><div class="field"><label>Date</label><input data-a="date" type="text" value="${esc(a.date)}"></div></div>
+        <div class="field"><label>Title</label><input data-a="title" type="text" value="${esc(a.title)}"></div><div class="grid3"><div class="field"><label>Context</label><textarea data-a="context" rows="3">${esc(a.context)}</textarea></div><div class="field"><label>Decision</label><textarea data-a="decision" rows="3">${esc(a.decision)}</textarea></div><div class="field"><label>Consequences</label><textarea data-a="consequences" rows="3">${esc(a.consequences)}</textarea></div></div><button class="linkbtn" data-adel="${i}">remove</button></div>`).join('') + '<div class="row"><button id="e-addadr">+ Decision</button></div>';
+      if (t === 'constraints') body = `<div class="field"><label>Constraints (one per line)</label><textarea data-list="constraints" rows="8">${esc(draft.constraints.join('\n'))}</textarea></div>`;
+      $('#modalCard').innerHTML = `<h2>${esc(draft.name)}</h2><div class="seg" style="display:inline-flex;margin:8px 0 14px">${tabs.map(([k, l]) => `<button data-et="${k}" class="${k === t ? 'on' : ''}">${l}</button>`).join('')}</div><div id="e-body">${body}</div><div class="actions"><button id="e-cancel">Cancel</button><button id="e-save" class="primary">Save</button></div>`;
+      const card = $('#modalCard');
+      card.querySelectorAll('[data-et]').forEach(b => b.onclick = () => { collect(); draw(b.dataset.et); });
+      card.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { collect(); draft.kpis.splice(+b.dataset.del, 1); draw('kpis'); });
+      card.querySelectorAll('[data-sdel]').forEach(b => b.onclick = () => { collect(); draft.stakeholders.splice(+b.dataset.sdel, 1); draw('stakeholders'); });
+      card.querySelectorAll('[data-adel]').forEach(b => b.onclick = () => { collect(); draft.adrs.splice(+b.dataset.adel, 1); draw('adrs'); });
+      const add = (id, fn, t2) => { const b = card.querySelector(id); if (b) b.onclick = () => { collect(); fn(); draw(t2); }; };
+      add('#e-addkpi', () => draft.kpis.push({ id: uid(), name: 'New KPI', category: '', metric: '', target: 0, unit: '', actual: null, status: 'open' }), 'kpis');
+      add('#e-addsh', () => draft.stakeholders.push({ name: 'New stakeholder', role: '', power: 3, interest: 3, expectations: '' }), 'stakeholders');
+      add('#e-addadr', () => draft.adrs.push({ id: 'ADR-' + String(draft.adrs.length + 1).padStart(3, '0'), title: 'New decision', status: 'Proposed', date: new Date().toISOString().slice(0, 10), context: '', decision: '', consequences: '' }), 'adrs');
+      card.querySelector('#e-cancel').onclick = core.closeModal;
+      card.querySelector('#e-save').onclick = () => {
+        collect();
+        draft.kpis.forEach(k => { if (k.metric && METRICS[k.metric] && !k.unit) k.unit = METRICS[k.metric].unit; k.status = evalKpi(k); });
+        draft.repo.name = draft.repo.name || slug(draft.name);
+        S.project = draft; core.closeModal(); touch(); toast('Project updated.', 'good');
+      };
+      function collect() {
+        card.querySelectorAll('[data-f]').forEach(i => { draft[i.dataset.f] = i.value; });
+        card.querySelectorAll('[data-list]').forEach(i => { draft[i.dataset.list] = i.value.split('\n').map(x => x.trim()).filter(Boolean); });
+        card.querySelectorAll('tr[data-i]').forEach(tr => {
+          const i = +tr.dataset.i;
+          tr.querySelectorAll('[data-k]').forEach(inp => { const k = draft.kpis[i]; const f = inp.dataset.k; k[f] = f === 'target' ? Number(inp.value) : f === 'actual' ? (inp.value === '' ? null : Number(inp.value)) : inp.value; });
+          tr.querySelectorAll('[data-s]').forEach(inp => { const s = draft.stakeholders[i]; const f = inp.dataset.s; s[f] = (f === 'power' || f === 'interest') ? Math.max(1, Math.min(5, Number(inp.value) || 1)) : inp.value; });
+        });
+        card.querySelectorAll('.card[data-i]').forEach(c => { const a = draft.adrs[+c.dataset.i]; c.querySelectorAll('[data-a]').forEach(inp => { a[inp.dataset.a] = inp.value; }); });
+      }
+    };
+    draw(tab || 'general');
+    $('#modal').classList.remove('hidden');
+  }
+
+  // --------------------------------------------------------------- repository
+  async function repoDialog() {
+    const p = S.project; if (!p) return wizard();
+    const st = await window.host.getSettings();
+    $('#modalCard').className = 'modal-card wide';
+    $('#modalCard').innerHTML = `<h2>Repository: source of truth</h2>
+      <div class="muted" style="margin-bottom:12px;line-height:1.5">The app writes arc42 documentation, ADRs, stakeholder and KPI reports, the architecture image, a PowerPoint deck, Bicep templates with deploy/destroy/rebuild scripts and a GitHub Actions workflow. Locally it initialises Git and commits; online it creates a private GitHub repository and uploads the same files.</div>
+      <div class="grid2">
+        <div class="field"><label>Repository name</label><input id="r-name" type="text" value="${esc(p.repo.name || slug(p.name))}"></div>
+        <div class="field"><label>Mode</label><select id="r-mode"><option value="local">Local Git repository</option><option value="github">GitHub only</option><option value="both">Local + GitHub</option></select></div>
+      </div>
+      <div class="field"><label>Local parent folder</label><div class="row" style="margin:0"><input id="r-path" type="text" value="${esc(p.repo.localPath ? p.repo.localPath.replace(/[\\/][^\\/]+$/, '') : '')}" placeholder="choose a folder…" style="flex:1"><button id="r-pick">Browse…</button></div></div>
+      <div class="grid2"><div class="field"><label>GitHub owner</label><input id="r-owner" type="text" value="${esc(st.githubOwner || '')}" placeholder="your user or organisation"></div><div class="field"><label>GitHub token</label><div class="muted" style="padding-top:6px">${st.hasGithubToken ? 'stored (Settings)' : 'not set: add it in Settings'}</div></div></div>
+      <div class="check"><span>Include PowerPoint deck (docs/presentation.pptx)</span><label class="switch"><input type="checkbox" id="r-pptx" checked><span></span></label></div>
+      <div class="check"><span>Private repository on GitHub</span><label class="switch"><input type="checkbox" id="r-private" checked><span></span></label></div>
+      <div id="r-log" class="log" style="margin-top:12px;display:none"></div>
+      <div class="actions">${p.repo.localPath ? '<button id="r-open">Open folder</button>' : ''}${p.repo.url ? '<button id="r-web">Open on GitHub</button>' : ''}<button id="r-preview">Preview files</button><button id="r-cancel">Close</button><button id="r-go" class="primary">${p.repo.lastSync ? 'Sync now' : 'Create repository'}</button></div>`;
+    $('#r-mode').value = p.repo.mode && p.repo.mode !== 'none' ? p.repo.mode : 'local';
+    $('#r-pick').onclick = async () => { const f = await window.host.pickFolder(); if (f) $('#r-path').value = f; };
+    $('#r-cancel').onclick = core.closeModal;
+    if ($('#r-open')) $('#r-open').onclick = () => window.host.openPath(p.repo.localPath);
+    if ($('#r-web')) $('#r-web').onclick = () => window.host.openExternal(p.repo.url);
+    const log = m => { const l = $('#r-log'); l.style.display = 'block'; l.textContent += m + '\n'; l.scrollTop = 1e9; };
+    $('#r-preview').onclick = async () => {
+      const files = await window.SB.exporters.repoFiles(p, { pptx: false, png: false });
+      log('Files that will be written:'); files.forEach(f => log('  ' + f.path + (f.encoding === 'base64' ? ' (binary)' : ` (${f.content.length} chars)`)));
+    };
+    $('#r-go').onclick = async () => {
+      const mode = $('#r-mode').value, name = slug($('#r-name').value || p.name);
+      p.repo.mode = mode; p.repo.name = name;
+      if (st.githubOwner !== $('#r-owner').value.trim()) await window.host.setSettings({ githubOwner: $('#r-owner').value.trim() });
+      $('#r-go').disabled = true;
+      try {
+        log('Generating documents, plans and Bicep…');
+        const files = await window.SB.exporters.repoFiles(p, { pptx: $('#r-pptx').checked, png: true });
+        log(`${files.length} files ready.`);
+        if (mode === 'local' || mode === 'both') {
+          const parent = $('#r-path').value.trim();
+          if (!parent) throw new Error('Choose a local parent folder first.');
+          const r = await window.host.writeRepo({ parent, name, files, message: p.repo.lastSync ? `Update architecture from ${window.SB.appName()}` : `Initial architecture from ${window.SB.appName()}` });
+          p.repo.localPath = r.path; (r.log || []).forEach(log);
+        }
+        if (mode === 'github' || mode === 'both') {
+          log('Creating / updating GitHub repository…');
+          const r = await window.host.githubCreate({ name, description: `${p.name} (${p.customer}) - architecture, decisions and Bicep`, private: $('#r-private').checked, files, localPath: p.repo.localPath || '' });
+          p.repo.url = r.url; (r.log || []).forEach(log);
+        }
+        p.repo.lastSync = new Date().toISOString(); touch();
+        log('Done.'); toast('Repository updated.', 'good');
+      } catch (err) { log('ERROR: ' + err.message); toast(err.message, 'err'); }
+      finally { $('#r-go').disabled = false; }
+    };
+    $('#modal').classList.remove('hidden');
+  }
+
+  // --------------------------------------------------------------- wiring
+  Object.assign(core.ACTIONS, {
+    project: () => libraryDialog(), projects: () => libraryDialog(),
+    new: wizard, save: async () => { await saveNow(); toast('Project saved in the library. Use Export → project file for a copy.', 'good'); }, 'save-file': save, open, repo: repoDialog
+  });
+  bus.on('project:changed', () => { $('#projectBtn').textContent = S.project ? (S.project.name.length > 22 ? S.project.name.slice(0, 21) + '…' : S.project.name) + ' ▾' : 'Project ▾'; });
+
+  window.SB.project = { METRICS, newProject, recordSim, evalKpi, renderTab, wizard, editor, repoDialog, save, open, restoreLast, applyBundle, bundle, slug, touch, saveNow, openFromLibrary, libraryDialog, STAKEHOLDER_PRESET, ADR_PRESET };
+})();

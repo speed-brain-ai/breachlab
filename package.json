@@ -1,0 +1,65 @@
+{
+  "name": "breachlab",
+  "productName": "BreachLab",
+  "version": "2.1.0",
+  "description": "Design, layer, attack-simulate and document Azure and hybrid AI architectures - with projects, arc42, Bicep and LLM validation.",
+  "main": "main.js",
+  "homepage": "https://speedbrain.ai",
+  "author": "John Loschnig <mail@johnloschnig.de> (https://speedbrain.ai)",
+  "license": "SEE LICENSE IN LICENSE",
+  "scripts": {
+    "release": "node scripts/apply-release.js",
+    "prestart": "node scripts/apply-release.js",
+    "start": "electron .",
+    "predist": "node scripts/apply-release.js",
+    "dist": "electron-builder --win portable",
+    "predist:dir": "node scripts/apply-release.js",
+    "dist:dir": "electron-builder --win dir"
+  },
+  "build": {
+    "appId": "ai.speedbrain.cloudsimulator",
+    "productName": "BreachLab",
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**/*",
+      "build/icon.png",
+      "build/release.json",
+      "LICENSE",
+      "!node_modules/onnxruntime-node/bin/napi-v6/{darwin,linux}/**",
+      "!node_modules/onnxruntime-node/bin/napi-v6/win32/arm64/**",
+      "!node_modules/onnxruntime-web/**",
+      "!node_modules/sharp/**",
+      "!node_modules/@img/**",
+      "!node_modules/@huggingface/transformers/{src,types}/**",
+      "!node_modules/@huggingface/transformers/dist/{transformers.js,transformers.min.js,transformers.web.js,transformers.web.min.js,transformers.node.mjs,transformers.node.min.mjs,transformers.node.min.cjs,ort-wasm-simd-threaded.jsep.mjs}"
+    ],
+    "win": {
+      "target": [
+        "portable"
+      ],
+      "signAndEditExecutable": false
+    },
+    "portable": {
+      "artifactName": "BreachLab-${version}-portable.exe"
+    },
+    "asarUnpack": [
+      "node_modules/onnxruntime-node/**"
+    ]
+  },
+  "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
+    "qrcode": "1.5.4"
+  },
+  "devDependencies": {
+    "@fontsource/ibm-plex-sans": "^5.1.0",
+    "@fontsource/literata": "^5.1.0",
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8",
+    "pptxgenjs": "3.12.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/speed-brain-ai/breachlab.git"
+  }
+}

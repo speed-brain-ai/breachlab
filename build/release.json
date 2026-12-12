@@ -1,0 +1,20 @@
+{
+  "_help": "Release info. Edit name, version and contact here. 'npm start' and 'npm run dist' apply it to package.json automatically ('npm run release' does it on its own). Version format: MAJOR.MINOR.PATCH, e.g. 2.1.0 or 2.1.0-beta.1.",
+  "productName": "BreachLab",
+  "version": "2.1.0",
+  "releaseDate": "2026-12-12",
+  "channel": "stable",
+  "author": "John Loschnig",
+  "email": "mail@johnloschnig.de",
+  "website": "https://speedbrain.ai",
+  "repository": "https://github.com/speed-brain-ai/breachlab",
+  "license": "",
+  "releaseNotes": [
+    "4K screens: UI zoom (Ctrl + wheel, Ctrl +/−/0, Settings), resizable side panels, wider documents",
+    "Map: mouse-wheel zoom up to 400 %, Shift + wheel pans, labels wrap instead of being cut, service type shown when zoomed in",
+    "Right-click on an icon: technical view, architecture view, notes",
+    "Notes per icon: small Markdown editor with links to other icons and web pages; optional export to the repository",
+    "Project library: projects are saved automatically, can be opened and deleted (trash folder)",
+    "Search everything (Ctrl+K): keyword search plus optional multilingual BGE-M3 semantic search, results link to map, technical sheet or arc42"
+  ]
+}

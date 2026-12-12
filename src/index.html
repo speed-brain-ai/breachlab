@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en" class="dark" data-theme="blueprint">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'">
+<title>BreachLab</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header id="topbar">
+  <div class="brand" id="brand" title="BreachLab">
+    <span class="brand-mark">🧠</span>
+    <div><div class="brand-title" id="brandTitle">BreachLab</div><div class="brand-sub" id="projectLine">no project</div></div>
+  </div>
+  <button id="projectBtn" class="chip-btn" data-act="project" title="Project: goals, KPIs, decisions, repository">Project ▾</button>
+  <div class="seg" id="levelSeg" title="Architecture levels (drill down with double-click)">
+    <button data-level="architecture" title="Architecture level (arc42)">Architecture</button>
+    <button data-level="logical" class="on" title="Logical level (map)">Logical</button>
+    <button data-level="technical" title="Technical level (how each service works)">Technical</button>
+  </div>
+  <div class="seg" id="viewSeg">
+    <button data-view="topology" class="on" title="Topology view">Topology</button>
+    <button data-view="layered" title="Layered bottom-up view (L)">Layered</button>
+  </div>
+  <select id="scenario" title="Load a blueprint or challenge"></select>
+  <div class="group">
+    <div class="dd"><button data-menu="sim" class="primary">Simulate ▾</button>
+      <div class="menu" id="menu-sim">
+        <button data-act="simulate">Security simulation<small>traffic + attacks, local rules</small></button>
+        <button data-act="chaos">Chaos: human error<small>silently break one control</small></button>
+        <hr>
+        <button data-act="order-gpu">Order: GPU training instance<small>platform operations</small></button>
+        <button data-act="order-chatbot">Order: chatbot with company data<small>LLM + RAG, hybrid</small></button>
+        <button data-act="order-ml">Order: ML training + quality gates<small>loss curves, evaluation</small></button>
+        <hr>
+        <button data-act="buildup">Build-up presentation<small>layer by layer</small></button>
+      </div>
+    </div>
+    <div class="dd"><button data-menu="deploy">Deploy ▾</button>
+      <div class="menu" id="menu-deploy">
+        <button data-act="bicep">Bicep and scripts<small>generated from the map</small></button>
+        <button data-act="deploy-sim">Deploy (simulated)</button>
+        <button data-act="destroy-sim">Destroy (simulated)</button>
+        <button data-act="rebuild-sim">Destroy + rebuild (simulated)</button>
+        <hr>
+        <button data-act="az-run">Run with Azure CLI…<small>what-if, deploy, destroy</small></button>
+      </div>
+    </div>
+    <div class="dd"><button data-menu="export">Export ▾</button>
+      <div class="menu" id="menu-export">
+        <button data-act="export-pptx">PowerPoint presentation</button>
+        <button data-act="mindmap">Mindmap</button>
+        <button data-act="infographic">Infographic</button>
+        <button data-act="export">Map as PNG</button>
+        <hr>
+        <button data-act="repo">Repository (local / GitHub)…</button>
+        <button data-act="projects">Projects… <small>open / delete</small></button>
+        <button data-act="save-file">Save project as file…</button>
+        <button data-act="open">Import project file <small>Ctrl+O</small></button>
+        <button data-act="new">New project…</button>
+      </div>
+    </div>
+    <button data-act="aivalidate" class="ai" title="Let the LLM validate and judge the simulation">AI validate</button>
+  </div>
+  <div class="spacer"></div>
+  <button data-act="search" class="searchbtn" id="searchBtn" title="Search everything (Ctrl+K)"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><span>Search</span><kbd>Ctrl K</kbd></button>
+  <button data-act="levelmap" class="icon" id="mapBtn" title="Level map on/off (M)">
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 3l9 4-9 4-9-4z"/><path d="M3 12l9 4 9-4M3 17l9 4 9-4"/></svg>
+  </button>
+  <button data-act="about" class="icon" id="aboutBtn" title="About BreachLab">
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg>
+  </button>
+  <button data-act="settings" class="icon" title="Settings">
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+  </button>
+</header>
+
+<main id="main">
+  <aside id="palette">
+    <input id="paletteSearch" type="search" placeholder="Search Azure + hybrid services…">
+    <div id="paletteList"></div>
+  </aside>
+  <div class="resizer" data-panel="pal" title="Drag to resize, double-click to reset"></div>
+
+  <section id="stage">
+    <svg id="canvas" xmlns="http://www.w3.org/2000/svg">
+      <defs id="defs"></defs>
+      <rect id="bg" x="-100000" y="-100000" width="200000" height="200000" fill="url(#gridPattern)"/>
+      <g id="viewport">
+        <g id="layerBands"></g>
+        <g id="zonesLayer"></g>
+        <g id="edgesLayer"></g>
+        <g id="tempLayer"></g>
+        <g id="nodesLayer"></g>
+        <g id="fxLayer"></g>
+      </g>
+    </svg>
+    <div id="archView" class="levelview hidden"></div>
+    <div id="techView" class="levelview hidden"></div>
+    <div id="banner" class="banner hidden"></div>
+    <div id="scenarioCard" class="scenario-card"></div>
+    <div id="levelMap" class="levelmap hidden"></div>
+    <div id="zoomCtl">
+      <button data-act="zoomOut" title="Zoom out">−</button>
+      <span id="zoomVal">100%</span>
+      <button data-act="zoomIn" title="Zoom in">+</button>
+      <button data-act="fit" title="Fit to screen (F)">Fit</button>
+    </div>
+    <div id="console" class="console hidden">
+      <div class="console-head"><span id="consoleTitle">Simulation</span><span class="spacer"></span><button id="consoleMax" class="icon" title="Enlarge">⤢</button><button id="consoleClose" class="icon" title="Close">✕</button></div>
+      <div id="consoleBody" class="console-body"></div>
+    </div>
+    <div id="toasts"></div>
+  </section>
+  <div class="resizer" data-panel="insp" title="Drag to resize, double-click to reset"></div>
+
+  <aside id="inspector">
+    <nav class="tabs">
+      <button data-tab="props" class="on">Properties</button>
+      <button data-tab="findings">Findings <span id="findCount" class="count">0</span></button>
+      <button data-tab="project">Project</button>
+      <button data-tab="ai">Advisor</button>
+    </nav>
+    <div id="tab-props" class="tabpane on"></div>
+    <div id="tab-findings" class="tabpane"></div>
+    <div id="tab-project" class="tabpane"></div>
+    <div id="tab-ai" class="tabpane">
+      <div class="ai-box">
+        <div class="ai-head">AI consultant</div>
+        <div class="chips" id="advisorDomains">
+          <button class="chipbtn on" data-domain="application">Application</button>
+          <button class="chipbtn" data-domain="hosting">Model hosting</button>
+          <button class="chipbtn" data-domain="network">Network security</button>
+          <button class="chipbtn" data-domain="data">Data + GDPR</button>
+          <button class="chipbtn" data-domain="cost">Cost</button>
+        </div>
+        <textarea id="aiCmd" rows="3" placeholder="Ask the consultant, or tell the AI what to change on the map…"></textarea>
+        <div class="row">
+          <button id="advAsk" class="ai">Ask consultant</button>
+          <button id="aiRun">Change the map</button>
+          <button id="aiValidate2">Validate</button>
+        </div>
+        <div class="row quick" id="advQuick"></div>
+        <div class="hint">Without an API key the consultant answers from its built-in playbooks. With a key (Settings) the LLM sees your project goals, KPIs and the map, and can apply its proposal.</div>
+      </div>
+      <div id="aiLog"></div>
+    </div>
+  </aside>
+</main>
+
+<footer id="statusbar">
+  <div class="score"><svg viewBox="0 0 36 36" width="28" height="28"><circle cx="18" cy="18" r="15" class="ring-bg"/><circle id="scoreRing" cx="18" cy="18" r="15" class="ring" stroke-dasharray="94.2" stroke-dashoffset="0"/></svg><span id="scoreVal">–</span></div>
+  <span id="verdict" class="verdict">not simulated</span>
+  <span id="sevCounts"></span>
+  <span class="spacer"></span>
+  <span id="crumbs" class="crumbs"></span>
+  <span id="modeInfo" class="muted"></span>
+</footer>
+
+<div id="modal" class="modal hidden"><div class="modal-card" id="modalCard"></div></div>
+
+<script src="vendor/pptxgen.bundle.js"></script>
+<script src="catalog.js"></script>
+<script src="icons.js"></script>
+<script src="knowledge.js"></script>
+<script src="engine.js"></script>
+<script src="scenarios.js"></script>
+<script src="ai.js"></script>
+<script src="charts.js"></script>
+<script src="app.js"></script>
+<script src="project.js"></script>
+<script src="levels.js"></script>
+<script src="bicep.js"></script>
+<script src="simulations.js"></script>
+<script src="advisor.js"></script>
+<script src="exporters.js"></script>
+<script src="about.js"></script>
+<script src="notes.js"></script>
+<script src="search.js"></script>
+<script src="boot.js"></script>
+</body>
+</html>
