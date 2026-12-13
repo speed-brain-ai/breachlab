@@ -39,7 +39,8 @@
     out.push('## 4 Solution strategy', '', ...p.adrs.filter(a => a.status === 'Accepted').map(a => `- ${a.title}: ${a.decision}`), '');
     out.push('## 5 Building block view', '', ...bl.flatMap(b => [`### ${b.title}`, '', `${b.kind}`, '', ...b.nodes.map(n => `- **${n.label}** (${core.compOf(n).label}): ${(K.get(n.kind) || {}).how ? K.get(n.kind).how.split('. ')[0] + '.' : ''}`), '']));
     const req = core.EN.requestPath(S.model);
-    out.push('## 6 Runtime view', '', '### Employee request', '', req ? req.map(id => core.nodeById(id).label).join(' → ') : 'No request path defined.', '');
+    const ucMd = window.SB.usecases ? window.SB.usecases.markdown() : '';
+    out.push('## 6 Runtime view', '', ucMd ? ucMd.replace(/^### Use cases/, '### Use cases and their steps') : '', '### Employee request (shortest network path)', '', req ? req.map(id => core.nodeById(id).label).join(' → ') : 'No request path defined.', '');
     p.simulations.slice(0, 10).forEach(r => out.push(`- ${r.at.slice(0, 16).replace('T', ' ')} ${r.type}: ${r.passed ? 'passed' : 'failed'} ${r.summary ? '(' + r.summary + ')' : ''}`));
     out.push('', '## 7 Deployment view', '', 'Deployed as an Azure deployment stack from `infra/main.bicep` (see `infra/scripts`). Scopes:', '', ...S.model.zones.map(z => `- ${z.label} (${(C.ZONE_BY_KIND[z.kind] || {}).label}): ${S.model.nodes.filter(n => n.x >= z.x && n.x <= z.x + z.w && n.y >= z.y && n.y <= z.y + z.h).length} components`), '');
     out.push('## 8 Crosscutting concepts', '', ...C.PILLARS.map(pl => `- **${pl.name}**: ${S.model.nodes.filter(n => (core.compOf(n).pillars || []).includes(pl.id)).map(n => n.label).join(', ') || '–'}`), '');
@@ -51,7 +52,7 @@
   }
   function adrMd(a) { return `# ${a.id}: ${a.title}\n\n- Status: ${a.status}\n- Date: ${a.date}\n\n## Context\n\n${a.context}\n\n## Decision\n\n${a.decision}\n\n## Consequences\n\n${a.consequences}\n`; }
   function technicalMd() {
-    return '# Technical components\n\n' + S.model.nodes.map(n => { const c = core.compOf(n), kb = K.get(n.kind) || {}; return `## ${n.label}\n\n*${c.label}, layer ${c.layer}: ${C.LAYERS[c.layer].name}*\n\n${kb.how || ''}\n\n**Built from:** ${(kb.parts || []).join('; ')}\n\n**Configuration:** ${c.props.map(pd => `${pd.label} = ${n.props[pd.key]}`).join('; ') || '–'}\n\n**Security:** ${(kb.security || []).join('; ')}\n\n**Cost drivers:** ${(kb.cost || []).join('; ')}\n`; }).join('\n');
+    return '# Technical components\n\n' + S.model.nodes.map(n => { const c = core.compOf(n), kb = n.kind === 'custom' ? { how: (n.look && n.look.desc) || 'Custom building block.', parts: [] } : (K.get(n.kind) || {}); const own = (n.extra || []).filter(r => r.key || r.value); return `## ${n.label}\n\n*${c.label}, layer ${c.layer}: ${C.LAYERS[c.layer].name}*\n\n${kb.how || ''}\n\n**Built from:** ${(kb.parts || []).join('; ')}\n\n**Configuration:** ${c.props.map(pd => `${pd.label} = ${n.props[pd.key]}`).join('; ') || '–'}\n\n**Security:** ${(kb.security || []).join('; ')}\n\n**Cost drivers:** ${(kb.cost || []).join('; ')}\n${own.length ? `\n**Own properties:** ${own.map(r => `${r.key}: ${r.value}`).join('; ')}\n` : ''}`; }).join('\n');
   }
   function readme(p) {
     return `# ${p.name}\n\n${p.description}\n\nCustomer: ${p.customer}  \nSource of truth for architecture, decisions and deployment. Generated and kept in sync by **${window.SB.appName()}**.\n\n## Contents\n\n| Path | What |\n|---|---|\n| docs/arc42/architecture.md | Architecture documentation (arc42) |\n| docs/adr/ | Architecture decision records |\n| docs/kpis.md | Goals, KPIs and simulation results |\n| docs/technical-components.md | How every service in the design works and is configured |\n| docs/architecture.png | Logical architecture |\n| docs/mindmap.mm | Mindmap (FreeMind / XMind) |\n| docs/presentation.pptx | Presentation deck |\n| infra/main.bicep | Infrastructure as code |\n| infra/scripts/ | deploy, what-if, destroy, rebuild (deployment stack) |\n| .github/workflows/infrastructure.yml | Pipeline with OIDC |\n| project.sbproj.json | Open this file in ${window.SB.appName()} |\n\n## KPIs\n\n| KPI | Target | Actual | Status |\n|---|---|---|---|\n${p.kpis.map(k => `| ${md(k.name)} | ${md(k.target)} ${md(k.unit)} | ${k.actual == null ? '–' : md(k.actual)} | ${statusTxt(k)} |`).join('\n')}\n\n## Deploy, destroy, rebuild\n\n\`\`\`powershell\naz login\n./infra/scripts/whatif.ps1     # preview\n./infra/scripts/deploy.ps1     # create or update the deployment stack\n./infra/scripts/destroy.ps1    # delete everything the stack manages\n./infra/scripts/rebuild.ps1    # destroy + deploy, timed\n\`\`\`\n\nReview SKUs, model versions and API versions in \`infra/main.bicep\` before production use.\n`;
@@ -109,6 +110,15 @@
     s.addText(p.goals.map(g => ({ text: g, options: { bullet: true } })), { x: 0.5, y: 1.6, w: 6.1, h: 4.8, fontSize: 15, color: FG, fontFace: 'Segoe UI', valign: 'top', paraSpaceAfter: 8 });
     s.addText(p.constraints.map(g => ({ text: g, options: { bullet: true } })), { x: 6.9, y: 1.6, w: 5.9, h: 4.8, fontSize: 13, color: MUT, fontFace: 'Segoe UI', valign: 'top', paraSpaceAfter: 6 });
 
+    const ucs = window.SB.usecases ? window.SB.usecases.list() : [];
+    if (ucs.length) {
+      s = pptx.addSlide({ masterName: 'SB' }); title(s, 'Use cases', 'What the solution delivers to its users');
+      table(s, [['Use case', 'User', 'Service', 'Steps', 'Value / service level']].concat(ucs.map(u => [u.name, (core.nodeById(u.actor) || {}).label || '', (core.nodeById(u.service) || {}).label || '', (u.steps || []).length, [u.value, u.sla].filter(Boolean).join(' · ')])), 1.5, [3.4, 2.2, 2.4, 0.8, 3.5]);
+      ucs.slice(0, 3).forEach(u => {
+        s = pptx.addSlide({ masterName: 'SB' }); title(s, u.name, u.story || 'Use case');
+        s.addText((u.steps || []).filter(x => core.nodeById(x.node)).map((x, i) => ({ text: `${core.nodeById(x.node).label}: ${x.text || ''}`, options: { bullet: { type: 'number' } } })), { x: 0.5, y: 1.6, w: 12.3, h: 5, fontSize: 15, color: FG, fontFace: 'Segoe UI', valign: 'top', paraSpaceAfter: 6 });
+      });
+    }
     s = pptx.addSlide({ masterName: 'SB' }); title(s, 'KPIs and status', 'Measured by the simulations');
     table(s, [['KPI', 'Category', 'Target', 'Actual', 'Status']].concat(p.kpis.map(k => [k.name, k.category || '', `${k.target} ${k.unit || ''}`, k.actual == null ? '–' : k.actual, statusTxt(k)])), 1.6, [4.6, 2.2, 2, 2, 1.5]);
     const kp = p.kpis.filter(k => k.actual != null && Number(k.target));

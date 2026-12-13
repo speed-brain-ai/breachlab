@@ -106,6 +106,7 @@
       <button data-act="zoomIn" title="Zoom in">+</button>
       <button data-act="fit" title="Fit to screen (F)">Fit</button>
     </div>
+    <div id="ucPlayer" class="uc-player hidden"><div class="ucp-name"></div><div class="ucp-row"><button id="ucPrev" title="Previous step">◀</button><button id="ucPlay" title="Play / pause">▶</button><button id="ucNext" title="Next step">▶|</button><div class="ucp-text"></div><button id="ucClose" class="icon" title="Close">✕</button></div></div>
     <div id="console" class="console hidden">
       <div class="console-head"><span id="consoleTitle">Simulation</span><span class="spacer"></span><button id="consoleMax" class="icon" title="Enlarge">⤢</button><button id="consoleClose" class="icon" title="Close">✕</button></div>
       <div id="consoleBody" class="console-body"></div>
@@ -119,9 +120,11 @@
       <button data-tab="props" class="on">Properties</button>
       <button data-tab="findings">Findings <span id="findCount" class="count">0</span></button>
       <button data-tab="project">Project</button>
+      <button data-tab="uc">Use cases</button>
       <button data-tab="ai">Advisor</button>
     </nav>
     <div id="tab-props" class="tabpane on"></div>
+    <div id="tab-uc" class="tabpane"></div>
     <div id="tab-findings" class="tabpane"></div>
     <div id="tab-project" class="tabpane"></div>
     <div id="tab-ai" class="tabpane">
@@ -177,6 +180,8 @@
 <script src="about.js"></script>
 <script src="notes.js"></script>
 <script src="search.js"></script>
+<script src="lines.js"></script>
+<script src="usecases.js"></script>
 <script src="boot.js"></script>
 </body>
 </html>

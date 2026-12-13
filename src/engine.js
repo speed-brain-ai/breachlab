@@ -15,8 +15,10 @@ function makeIndex(model) {
   const TRAFFIC = ['traffic', 'private link', 'peering'];
   const adj = {};
   model.nodes.forEach(n => { adj[n.id] = []; });
+  // custom line types behave like the built-in kind chosen in their definition ('none' = no packets)
+  const kindOf = e => { const k = e.kind || 'traffic'; const t = (model.edgeTypes || []).find(x => x.id === k); return t ? (t.behaves || 'none') : k; };
   model.edges.forEach(e => {
-    if (!TRAFFIC.includes(e.kind || 'traffic')) return;
+    if (!TRAFFIC.includes(kindOf(e))) return;
     if (adj[e.from] && adj[e.to]) { adj[e.from].push(e.to); adj[e.to].push(e.from); }
   });
   const ofKind = k => model.nodes.filter(n => n.kind === k);

@@ -83,7 +83,13 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
   const newId = p => { let id; do { id = p + (idSeq++); } while (S.model.nodes.some(n => n.id === id) || S.model.zones.some(z => z.id === id) || S.model.edges.some(e => e.id === id)); return id; };
   const nodeById = id => S.model.nodes.find(n => n.id === id);
   const zoneById = id => S.model.zones.find(z => z.id === id);
-  const compOf = n => C.COMP_BY_KIND[n.kind] || C.COMPONENTS[0];
+  // custom boxes take type name, icon, colour and layer from the node itself
+  const compOf = n => {
+    const base = C.COMP_BY_KIND[n.kind] || C.COMPONENTS[0];
+    if (n.kind !== 'custom') return base;
+    const lk = n.look || {};
+    return Object.assign({}, base, { label: lk.type || 'Custom box', icon: I.GLYPHS[lk.icon] ? lk.icon : 'cube', color: lk.color || '#64748b', layer: Number.isInteger(lk.layer) ? lk.layer : 4 });
+  };
 
   function commit() {
     S.history.push(JSON.stringify(S.model));
@@ -112,6 +118,26 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
     'logs': { color: '#ffa94d', dash: '1 6', w: 1.6 },
     'sync': { color: '#8e9198', dash: '5 5', w: 1.6 }
   };
+  // line types: six built-in kinds plus project-defined ones (model.edgeTypes)
+  const DASH = { solid: '', dashed: '8 6', dotted: '1.5 6', dashdot: '10 5 2 5', long: '16 8' };
+  const edgeTypes = () => (S.model && Array.isArray(S.model.edgeTypes) ? S.model.edgeTypes : []);
+  function styleOf(kind) {
+    kind = kind || 'traffic';
+    if (EDGE_STYLE[kind]) return Object.assign({ arrow: 'end', name: kind, builtin: true, behaves: kind }, EDGE_STYLE[kind]);
+    const t = edgeTypes().find(x => x.id === kind);
+    if (t) return { color: /^#[0-9a-f]{6}$/i.test(t.color || '') ? t.color : '#94a3b8', w: Math.min(8, Math.max(0.5, Number(t.width) || 2)), dash: DASH[t.dash] != null ? DASH[t.dash] : '', arrow: t.arrow || 'end', name: t.name || 'custom', behaves: t.behaves || 'none', flow: !!t.flow };
+    return Object.assign({ arrow: 'end', name: kind, behaves: 'traffic' }, EDGE_STYLE.traffic);
+  }
+  const markerId = kind => 'm-' + String(kind || 'traffic').replace(/[^A-Za-z0-9_-]/g, '-');
+  const allKinds = () => C.EDGE_KINDS.concat(edgeTypes().map(t => t.id));
+  let customDefsSig = null;
+  function refreshCustomMarkers() {
+    const sig = JSON.stringify(edgeTypes().map(t => [t.id, styleOf(t.id).color]));
+    if (sig === customDefsSig) return;
+    customDefsSig = sig;
+    let d = svg.querySelector('#defsCustom'); if (!d) d = mk('defs', { id: 'defsCustom' }, svg);
+    d.innerHTML = edgeTypes().map(t => `<marker id="${markerId(t.id)}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${styleOf(t.id).color}"/></marker>`).join('');
+  }
   const SVG_CSS = `
     .node { cursor: pointer; }
     .node .inner { transition: opacity .45s ease, transform .55s cubic-bezier(.2,.9,.25,1.3); transform-box: fill-box; transform-origin: center; }
@@ -154,6 +180,15 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
     @keyframes draw { from { stroke-dashoffset: var(--len); } to { stroke-dashoffset: 0; } }
     .flowing .edge path.vis.k-traffic, .flowing .edge path.vis.k-peering { stroke-dasharray: 10 8; animation: flow 1s linear infinite; }
     @keyframes flow { to { stroke-dashoffset: -18; } }
+    .edge.kind-hidden { display: none; }
+    .edge[data-flow="forward"] path.vis, .flow-all .edge path.vis { stroke-dasharray: 9 7; animation: sbflow .9s linear infinite; }
+    .edge[data-flow="backward"] path.vis { stroke-dasharray: 9 7; animation: sbflow .9s linear infinite reverse; }
+    .edge.draw path.vis { animation: draw .9s ease forwards !important; }
+    @keyframes sbflow { to { stroke-dashoffset: -32; } }
+    .uc-dim .node:not(.uc-on), .uc-dim .edge:not(.uc-on) { opacity: .16; transition: opacity .35s; }
+    .uc-dim .zone { opacity: .55; }
+    .edge.uc-on path.vis { stroke-width: 3.2; }
+    .uc-step text { font: 700 11px "IBM Plex Sans", "Segoe UI", sans-serif; fill: #0b0b0c; text-anchor: middle; pointer-events: none; }
     .edge-label { font: 11px "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; fill: #a9a7a0; paint-order: stroke; stroke: #0b0b0c; stroke-width: 4px; text-anchor: middle; pointer-events: none; }
     .implicit { fill: none; stroke: #ef4444; stroke-width: 2.4; stroke-dasharray: 8 6; animation: flow .6s linear infinite; }
     .band { transition: opacity .6s; }
@@ -238,9 +273,9 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
     const lines = wrapLabel(n.label, 18, 2);
     const yDots = 47 + (lines.length - 1) * 12 + 17;
     const hasNotes = !!(n.notes && n.notes.trim());
-    const tile = I.ICON_OVERRIDES[n.kind]
+    const tile = I.ICON_OVERRIDES[n.kind] && n.kind !== 'custom'
       ? `<rect class="tile-bg" x="-28" y="-28" width="56" height="56" rx="13" fill="#f1f5f9" filter="url(#shadow)"/><image href="${I.ICON_OVERRIDES[n.kind]}" x="-22" y="-22" width="44" height="44"/>`
-      : `<rect class="tile-bg" x="-28" y="-28" width="56" height="56" rx="13" fill="url(#g-${c.cat})" filter="url(#shadow)"/><rect x="-28" y="-28" width="56" height="56" rx="13" fill="none" stroke="rgba(255,255,255,.22)"/><g transform="translate(-17,-17) scale(1.4167)" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${I.GLYPHS[c.icon] || I.GLYPHS.cube}</g>`;
+      : `<rect class="tile-bg" x="-28" y="-28" width="56" height="56" rx="13" fill="${c.color ? c.color : `url(#g-${c.cat})`}" filter="url(#shadow)"/><rect x="-28" y="-28" width="56" height="56" rx="13" fill="none" stroke="rgba(255,255,255,.22)"/><g transform="translate(-17,-17) scale(1.4167)" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${I.GLYPHS[c.icon] || I.GLYPHS.cube}</g>`;
     const dots = (c.pillars || []).map((p, i, arr) => { const pl = C.PILLARS.find(x => x.id === p); return `<circle cx="${(i - (arr.length - 1) / 2) * 11}" cy="${yDots}" r="4" fill="${pl.color}"/>`; }).join('');
     return `<g class="inner"><rect class="hit" x="-44" y="-36" width="88" height="96"/>
       <circle class="breach-ring" r="40"/>
@@ -265,7 +300,7 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
     for (const n of S.model.nodes) {
       seen.add(n.id);
       let g = els.nodes.get(n.id);
-      const sig = n.kind + '|' + n.label + '|' + (I.ICON_OVERRIDES[n.kind] ? 1 : 0) + '|' + (n.notes && n.notes.trim() ? 1 : 0);
+      const sig = n.kind + '|' + n.label + '|' + (I.ICON_OVERRIDES[n.kind] ? 1 : 0) + '|' + (n.notes && n.notes.trim() ? 1 : 0) + '|' + JSON.stringify(n.look || '');
       if (!g) { g = mk('g', { class: 'node', 'data-id': n.id, 'data-role': 'node' }, L.nodes); els.nodes.set(n.id, g); }
       if (g._sig !== sig) { g.innerHTML = nodeInner(n); g._sig = sig; }
       const p = pos(n.id);
@@ -308,6 +343,8 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
   }
 
   function renderEdges() {
+    refreshCustomMarkers();
+    const hidden = new Set((S.model.view && S.model.view.hiddenKinds) || []);
     const seen = new Set();
     for (const e of S.model.edges) {
       if (!nodeById(e.from) || !nodeById(e.to)) continue;
@@ -318,15 +355,19 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
         g.innerHTML = '<path class="hit" data-role="edge"/><path class="vis"/><text class="edge-label"></text>';
         els.edges.set(e.id, g);
       }
-      const st = EDGE_STYLE[e.kind] || EDGE_STYLE.traffic;
+      const st = styleOf(e.kind);
       const geo = curve(pos(e.from), pos(e.to));
       const d = pathD(geo);
       const vis = g.querySelector('.vis');
       g.querySelector('.hit').setAttribute('d', d);
       vis.setAttribute('d', d); vis.setAttribute('stroke', st.color); vis.setAttribute('stroke-width', st.w);
-      vis.setAttribute('class', 'vis k-' + (e.kind || 'traffic').replace(' ', '-'));
+      vis.setAttribute('class', 'vis k-' + markerId(e.kind).slice(2) + (st.builtin ? '' : ' k-' + st.behaves.replace(' ', '-')));
       if (!g.classList.contains('draw')) vis.setAttribute('stroke-dasharray', st.dash);
-      vis.setAttribute('marker-end', `url(#m-${(e.kind || 'traffic').replace(' ', '-')})`);
+      if (st.arrow === 'none') vis.removeAttribute('marker-end'); else vis.setAttribute('marker-end', `url(#${markerId(e.kind)})`);
+      if (st.arrow === 'both') vis.setAttribute('marker-start', `url(#${markerId(e.kind)})`); else vis.removeAttribute('marker-start');
+      g.classList.toggle('kind-hidden', hidden.has(e.kind || 'traffic'));
+      const fl = e.flow || (st.flow ? 'forward' : '');
+      if (fl && fl !== 'off') g.dataset.flow = fl; else delete g.dataset.flow;
       const lbl = g.querySelector('.edge-label');
       const mid = bez(geo, 0.5);
       lbl.setAttribute('x', mid.x); lbl.setAttribute('y', mid.y - 6); lbl.textContent = e.label || '';
@@ -767,9 +808,10 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
         <div class="section-title">How to use</div>
         <div class="muted" style="line-height:1.6">1. Drag components or containers from the left.<br>2. Hover a component and drag its <b style="color:#2ad8ca">●</b> handle onto another to connect.<br>3. Change settings here (public access, MFA, region…).<br>4. <b>Simulate</b> runs traffic and attacks; <b>AI validate</b> lets the LLM judge.<br>5. <b>Layered</b> shows the bottom-up view with the five pillars.<br>6. Double-click a component to drill down to its technical sheet; the <b>Architecture</b> level shows the arc42 view.</div>
         <div class="section-title">Connection types</div>
-        ${Object.entries(EDGE_STYLE).map(([k, s]) => `<div class="legend-row"><svg width="46" height="10"><line x1="2" y1="5" x2="44" y2="5" stroke="${s.color}" stroke-width="${s.w}" stroke-dasharray="${s.dash}"/></svg>${k}</div>`).join('')}
+        <div id="legendHost">${window.SB.lines ? window.SB.lines.legendHtml() : ''}</div>
         <div class="section-title">Shortcuts</div>
-        <div class="muted" style="line-height:1.9"><span class="kbd">L</span> layered view · <span class="kbd">F</span> fit · <span class="kbd">Del</span> delete · <span class="kbd">Ctrl+Z</span>/<span class="kbd">Ctrl+Y</span> undo/redo · <span class="kbd">Esc</span> stop animation</div>`;
+        <div class="muted" style="line-height:1.9"><span class="kbd">L</span> layered view · <span class="kbd">P</span> presentation · <span class="kbd">F</span> fit · <span class="kbd">Del</span> delete · <span class="kbd">Ctrl+Z</span>/<span class="kbd">Ctrl+Y</span> undo/redo · <span class="kbd">Esc</span> stop animation</div>`;
+      if (window.SB.lines) window.SB.lines.bindLegend($('#legendHost'));
       return;
     }
     if (sel.type === 'node') {
@@ -781,10 +823,13 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
         <div class="chips">${pillarChips(c.pillars)}</div>
         ${n.notes && n.notes.trim() && window.SB.notes ? `<div class="notes-preview">${window.SB.notes.render(n.notes)}</div>` : ''}
         <div class="field"><label for="p-label">Label</label><input id="p-label" type="text" value="${esc(n.label)}"></div>
-        ${c.props.map(p => propControl(p, n.props[p.key], n.id)).join('') || '<div class="muted">No settings for this component.</div>'}
+        ${n.kind === 'custom' ? customBoxFields(n) : ''}
+        ${c.props.map(p => propControl(p, n.props[p.key], n.id)).join('') || (n.kind === 'custom' ? '' : '<div class="muted">No settings for this component.</div>')}
+        ${extraPropsHtml(n)}
         ${related.length ? `<div class="section-title">Findings on this component</div>${related.map(findingHtml).join('')}` : ''}
         <div class="row" style="margin-top:14px"><button class="danger" id="p-del">Delete</button></div>`;
       bindProps(el, n);
+      bindCustom(el, n);
       $('#p-tech2').onclick = () => window.SB.bus.emit('drill', { to: 'technical', nodeId: n.id });
       $('#p-arch2').onclick = () => window.SB.bus.emit('drill', { to: 'architecture', nodeId: n.id });
       $('#p-notes').onclick = () => window.SB.notes && window.SB.notes.open(n.id);
@@ -801,14 +846,54 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
     } else if (sel.type === 'edge') {
       const e = S.model.edges.find(x => x.id === sel.id); if (!e) return;
       el.innerHTML = `<div class="p-title">Connection</div><div class="p-sub" style="margin-bottom:12px">${esc(nodeById(e.from)?.label)} → ${esc(nodeById(e.to)?.label)}</div>
-        <div class="field"><label for="p-ekind">Type</label><select id="p-ekind">${C.EDGE_KINDS.map(k => `<option ${k === e.kind ? 'selected' : ''}>${k}</option>`).join('')}</select></div>
+        <div class="field"><label for="p-ekind">Type</label><select id="p-ekind">${allKinds().map(k => `<option value="${esc(k)}" ${k === (e.kind || 'traffic') ? 'selected' : ''}>${esc(styleOf(k).name)}${styleOf(k).builtin ? '' : ' (custom)'}</option>`).join('')}</select></div>
         <div class="field"><label for="p-label">Label</label><input id="p-label" type="text" value="${esc(e.label)}"></div>
-        <div class="muted" style="margin:8px 0">Traffic, private link and peering carry packets in the simulation; identity, logs and sync are relationships.</div>
+        <div class="field"><label for="p-eflow">Animation (start → end)</label><select id="p-eflow"><option value="">${styleOf(e.kind).flow ? 'Line type default (flow)' : 'Off'}</option><option value="forward">Flow from start to end</option><option value="backward">Flow from end to start</option><option value="off">Always off</option></select></div>
+        <div class="row" style="margin-top:6px"><button id="p-eplay">▶ Play start → end</button><button id="p-eswap" title="Swap start and end">⇄ Swap direction</button><button id="p-etypes">Line types…</button></div>
+        <div class="muted" style="margin:8px 0">Traffic, private link and peering carry packets in the simulation; identity, logs and sync are relationships. Custom types behave like the kind chosen in their definition.</div>
         <div class="row"><button class="danger" id="p-del">Delete connection</button></div>`;
+      $('#p-eflow').value = e.flow || '';
+      $('#p-eflow').addEventListener('change', ev => { commit(); if (ev.target.value) e.flow = ev.target.value; else delete e.flow; afterModelChange(); });
+      $('#p-eplay').onclick = () => playEdges([e.id]);
+      $('#p-eswap').onclick = () => { commit(); const f = e.from; e.from = e.to; e.to = f; afterModelChange(); renderInspector(); };
+      $('#p-etypes').onclick = () => window.SB.lines && window.SB.lines.typesDialog();
       $('#p-ekind').addEventListener('change', ev => { commit(); e.kind = ev.target.value; afterModelChange(); });
       $('#p-label').addEventListener('change', ev => { commit(); e.label = ev.target.value; afterModelChange(); });
       $('#p-del').addEventListener('click', deleteSelection);
     }
+  }
+  // ---------------------------------------------------------------- custom boxes and free properties
+  const LAYER_OPTS = () => C.LAYERS.map((l, i) => `<option value="${i}">L${i} · ${esc(l.name)}</option>`).join('');
+  function customBoxFields(n) {
+    const lk = n.look || {};
+    const icons = Object.keys(I.GLYPHS).sort();
+    return `<div class="grid2"><div class="field"><label for="cb-type">Type name</label><input id="cb-type" type="text" placeholder="e.g. Website, ERP, Partner API" value="${esc(lk.type || '')}"></div>
+      <div class="field"><label for="cb-layer">Layer</label><select id="cb-layer">${LAYER_OPTS()}</select></div>
+      <div class="field"><label for="cb-icon">Icon</label><select id="cb-icon">${icons.map(k => `<option ${k === (lk.icon || 'cube') ? 'selected' : ''}>${k}</option>`).join('')}</select></div>
+      <div class="field"><label for="cb-color">Colour</label><input id="cb-color" type="color" value="${esc(/^#[0-9a-f]{6}$/i.test(lk.color || '') ? lk.color : '#64748b')}"></div></div>
+      <div class="field"><label for="cb-desc">Description (shown on the technical sheet)</label><textarea id="cb-desc" rows="3" placeholder="What is this box, what does it do?">${esc(lk.desc || '')}</textarea></div>`;
+  }
+  function extraPropsHtml(n) {
+    const rows = Array.isArray(n.extra) ? n.extra : [];
+    return `<div class="section-title">Own properties <span class="spacer"></span><button class="linkbtn" id="xp-add">+ add</button></div>
+      <div id="xp-rows">${rows.map((r, i) => `<div class="xp-row"><input type="text" data-xk="${i}" value="${esc(r.key)}" placeholder="Property"><input type="text" data-xv="${i}" value="${esc(r.value)}" placeholder="Value"><button class="icon" data-xdel="${i}" title="Remove">✕</button></div>`).join('') || '<div class="muted" style="font-size:12px">Free key/value pairs, e.g. Owner, SLA, URL, cost centre.</div>'}</div>`;
+  }
+  function bindCustom(el, n) {
+    if (n.kind === 'custom') {
+      const lk = n.look = n.look || {};
+      const set = (k, v) => { commit(); lk[k] = v; afterModelChange(); };
+      const ly = el.querySelector('#cb-layer'); if (ly) ly.value = String(Number.isInteger(lk.layer) ? lk.layer : 4);
+      el.querySelector('#cb-type').addEventListener('change', ev => set('type', ev.target.value.trim()));
+      ly.addEventListener('change', ev => set('layer', Number(ev.target.value)));
+      el.querySelector('#cb-icon').addEventListener('change', ev => set('icon', ev.target.value));
+      el.querySelector('#cb-color').addEventListener('change', ev => set('color', ev.target.value));
+      el.querySelector('#cb-desc').addEventListener('change', ev => set('desc', ev.target.value));
+    }
+    const rows = () => (n.extra = Array.isArray(n.extra) ? n.extra : []);
+    el.querySelector('#xp-add').onclick = () => { commit(); rows().push({ key: '', value: '' }); afterModelChange(); renderInspector(); const k = el.querySelector(`[data-xk="${rows().length - 1}"]`); if (k) k.focus(); };
+    el.querySelectorAll('[data-xk]').forEach(inp => inp.addEventListener('change', () => { commit(); rows()[Number(inp.dataset.xk)].key = inp.value.trim(); afterModelChange(); }));
+    el.querySelectorAll('[data-xv]').forEach(inp => inp.addEventListener('change', () => { commit(); rows()[Number(inp.dataset.xv)].value = inp.value; afterModelChange(); }));
+    el.querySelectorAll('[data-xdel]').forEach(b => b.onclick = () => { commit(); rows().splice(Number(b.dataset.xdel), 1); afterModelChange(); renderInspector(); });
   }
   function bindProps(el, obj) {
     const lbl = el.querySelector('#p-label');
@@ -899,6 +984,17 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
   function nodeEl(id) { return els.nodes.get(id); }
   function flashNode(id) { const g = nodeEl(id); if (!g) return; g.classList.remove('flash'); void g.getBBox(); g.classList.add('flash'); setTimeout(() => g.classList.remove('flash'), 950); }
   function popNode(id) { requestAnimationFrame(() => { const g = nodeEl(id); if (!g) return; g.classList.add('veiled'); requestAnimationFrame(() => requestAnimationFrame(() => g.classList.remove('veiled'))); }); }
+  // draws each connection from its start to its end and sends a packet along it
+  async function playEdges(ids, gap) {
+    const tok = S.token;
+    ids.forEach((id, i) => setTimeout(() => {
+      if (tok !== S.token) return;
+      const e = S.model.edges.find(x => x.id === id); if (!e || !nodeById(e.from) || !nodeById(e.to)) return;
+      animateDraw(id);
+      const g = curve(pos(e.from), pos(e.to));
+      setTimeout(() => { travel(t => bez(g, t), 900, styleOf(e.kind).color, 4.5, tok).then(ok => { const n = ok && nodeEl(e.to); if (n) { n.classList.add('hop'); setTimeout(() => n.classList.remove('hop'), 500); } }); }, 250);
+    }, i * (gap == null ? 140 : gap)));
+  }
   function animateDraw(edgeId) {
     requestAnimationFrame(() => {
       const g = els.edges.get(edgeId); if (!g) return;
@@ -1005,9 +1101,10 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
     S.findings = r.findings; S.simulated = true; S.aiResult = null; S.aiFindings = [];
     renderAll();
     svg.classList.add('flowing');
-    const req = EN.requestPath(S.model);
+    const ucReq = window.SB.usecases && window.SB.usecases.requestPath();
+    const req = ucReq ? ucReq.path : EN.requestPath(S.model);
     if (req) {
-      banner('info', 'Simulating an employee request', 'Prompt travels from the campus to the model…');
+      banner('info', ucReq ? 'Use case: ' + ucReq.name : 'Simulating an employee request', ucReq ? 'The request follows the steps of the focused use case…' : 'Prompt travels from the campus to the model…');
       await runPath(req, '#38bdf8', tok, 0.9);
       if (tok !== S.token) return;
       const last = nodeEl(req[req.length - 1]); if (last) { last.classList.add('okglow'); setTimeout(() => last.classList.remove('okglow'), 1400); }
@@ -1409,7 +1506,7 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
   S.level = 'logical';
   window.SB = window.SB || {};
   window.SB.core = {
-    S, C, I, EN, $, $$, esc, sleep, mk, svg, L, els, EDGE_STYLE,
+    S, C, I, EN, $, $$, esc, sleep, mk, svg, L, els, EDGE_STYLE, styleOf, markerId, allKinds, playEdges, curve, bez, pathD, DASH,
     nodeById, zoneById, compOf, newId, addNode, freeSpot, guessEdgeKind, pos,
     commit, afterModelChange, renderAll, renderNodes, renderEdges, renderInspector, updateStatus, select, showTab,
     setMode, fit, applyView, loadModel, loadScenario, normalizeModel, renderPng, exportPng,

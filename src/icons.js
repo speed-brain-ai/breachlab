@@ -91,11 +91,12 @@ function glyphSvg(name, size, stroke) {
 
 // Build a tile (rounded square, category colour) for palette / properties panel.
 function tileHtml(comp, size) {
-  const cat = window.Catalog.CATEGORIES[comp.cat];
-  if (ICON_OVERRIDES[comp.kind]) {
+  const cat = window.Catalog.CATEGORIES[comp.cat] || { color: '#64748b' };
+  const col = comp.color || cat.color;
+  if (ICON_OVERRIDES[comp.kind] && comp.kind !== 'custom') {
     return `<span class="tile tile-pack" style="width:${size}px;height:${size}px"><img src="${ICON_OVERRIDES[comp.kind]}" alt=""></span>`;
   }
-  return `<span class="tile" style="width:${size}px;height:${size}px;background:linear-gradient(145deg, ${cat.color}, ${shade(cat.color, -28)})">${glyphSvg(comp.icon, Math.round(size * 0.62))}</span>`;
+  return `<span class="tile" style="width:${size}px;height:${size}px;background:linear-gradient(145deg, ${col}, ${shade(col, -28)})">${glyphSvg(comp.icon, Math.round(size * 0.62))}</span>`;
 }
 
 function shade(hex, pct) {

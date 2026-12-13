@@ -11,3 +11,6 @@ Thumbs.db
 # local secrets (the app stores keys encrypted in %APPDATA%, never in the repo)
 .env
 *.sbproj.local.json
+
+# local Azure icon pack (Microsoft terms of use): keep it out of the repository
+icons/

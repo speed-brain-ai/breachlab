@@ -13,7 +13,7 @@
   const K = window.Knowledge;
   const H = () => window.SB.host;
 
-  const TYPE = { project: 'Project', node: 'Component', note: 'Note', zone: 'Container', adr: 'Decision', kpi: 'KPI', stakeholder: 'Stakeholder', goal: 'Goal', constraint: 'Constraint', service: 'Azure service', arc42: 'arc42 section' };
+  const TYPE = { usecase: 'Use case', project: 'Project', node: 'Component', note: 'Note', zone: 'Container', adr: 'Decision', kpi: 'KPI', stakeholder: 'Stakeholder', goal: 'Goal', constraint: 'Constraint', service: 'Azure service', arc42: 'arc42 section' };
   const ARC42 = [['goals', 'Introduction and goals'], ['stakeholders', 'Stakeholder analysis'], ['constraints', 'Constraints'], ['context', 'Context and scope'], ['strategy', 'Solution strategy'], ['blocks', 'Building block view'], ['runtime', 'Runtime view'], ['deployment', 'Deployment view'], ['concepts', 'Crosscutting concepts'], ['decisions', 'Architecture decisions'], ['quality', 'Quality requirements'], ['risks', 'Risks and technical debt'], ['glossary', 'Glossary']];
 
   // ------------------------------------------------------------------ corpus
@@ -32,9 +32,11 @@
     (m.nodes || []).forEach(n => {
       const c = compOfKind(n.kind), cat = (C.CATEGORIES[c.cat] || {}).name || '';
       const props = Object.entries(n.props || {}).filter(([, v]) => v !== '' && v != null).map(([k, v]) => `${k} ${v}`).join(', ');
-      add('node', n.label, `${n.label} · ${c.label} · ${cat}${props ? ' · ' + props : ''}`, { nodeId: n.id, kind: n.kind });
+      const own = (n.extra || []).filter(r => r.key || r.value).map(r => `${r.key} ${r.value}`).join(', ');
+      add('node', n.label, `${n.label} · ${c.label} · ${cat}${props ? ' · ' + props : ''}${own ? ' · ' + own : ''}${n.kind === 'custom' && n.look ? ' · ' + [n.look.type, n.look.desc].filter(Boolean).join(' · ') : ''}`, { nodeId: n.id, kind: n.kind });
       if (n.notes && n.notes.trim()) add('note', n.label, plain(n.notes), { nodeId: n.id, kind: n.kind });
     });
+    (m.usecases || []).forEach(u => add('usecase', u.name, [u.story, u.value, u.sla, ...(u.steps || []).map(s => { const n = (m.nodes || []).find(x => x.id === s.node); return (n ? n.label + ': ' : '') + (s.text || ''); })].filter(Boolean).join(' · '), { ucId: u.id }));
     (m.zones || []).forEach(z => { const zc = C.ZONE_BY_KIND[z.kind] || { label: z.kind }; add('zone', z.label, `${z.label} · ${zc.label}`, { zoneId: z.id }); });
     return out;
   }
@@ -173,7 +175,7 @@
     if (!results.length) { list.innerHTML = '<div class="muted" style="padding:14px">No results.</div>'; return; }
     list.innerHTML = results.slice(0, 50).map((r, k) => {
       const d = c.docs[r.i];
-      const where = d.type === 'service' ? 'technical sheet' : ['adr', 'kpi', 'stakeholder', 'goal', 'constraint', 'project', 'arc42'].includes(d.type) ? 'architecture' : d.type === 'note' ? 'notes' : 'map';
+      const where = d.type === 'service' ? 'technical sheet' : d.type === 'usecase' ? 'use case on map' : ['adr', 'kpi', 'stakeholder', 'goal', 'constraint', 'project', 'arc42'].includes(d.type) ? 'architecture' : d.type === 'note' ? 'notes' : 'map';
       return `<div class="sp-item ${k === cur ? 'on' : ''}" data-k="${k}">
         <div class="sp-type">${esc(TYPE[d.type])}</div>
         <div><div class="sp-title">${mark(d.title, tokens(q))}</div><div class="sp-snip">${snippet(d, q)}</div></div>
@@ -232,7 +234,8 @@
     closePalette();
     if (d.projectId && S.project && d.projectId !== S.project.id) { await window.SB.project.openFromLibrary(d.projectId); toast('Opened project ' + S.project.name, 'good'); }
     const L = window.SB.levels;
-    if (d.type === 'node') bus.emit('drill', { to: 'logical', nodeId: d.nodeId });
+    if (d.type === 'usecase') { if (window.SB.usecases) { core.showTab('uc'); window.SB.usecases.focus(d.ucId); await L.go('logical', { keepView: true }); core.fit(); } }
+    else if (d.type === 'node') bus.emit('drill', { to: 'logical', nodeId: d.nodeId });
     else if (d.type === 'note') { bus.emit('drill', { to: 'logical', nodeId: d.nodeId }); setTimeout(() => window.SB.notes.open(d.nodeId), 450); }
     else if (d.type === 'zone') { await L.go('logical', { keepView: true }); core.select({ type: 'zone', id: d.zoneId }); const z = core.zoneById(d.zoneId); if (z) { const rr = core.svg.getBoundingClientRect(), k = Math.min(1.4, Math.max(0.3, Math.min((rr.width - 80) / z.w, (rr.height - 80) / z.h))); S.view.k = k; S.view.x = rr.width / 2 - (z.x + z.w / 2) * k; S.view.y = rr.height / 2 - (z.y + z.h / 2) * k; core.applyView(); } }
     else if (d.type === 'service') {

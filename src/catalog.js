@@ -35,6 +35,7 @@ const CATEGORIES = {
   data: { name: 'Data and analytics', color: '#4f46e5' },
   ai: { name: 'AI and machine learning', color: '#c026d3' },
   devops: { name: 'People and DevOps', color: '#db2777' },
+  custom: { name: 'Custom', color: '#64748b' },
   zone: { name: 'Containers (scopes)', color: '#475569' }
 };
 
@@ -153,7 +154,9 @@ const COMPONENTS = [
   { kind: 'pipeline', label: 'CI/CD pipeline (IaC)', cat: 'devops', layer: 5, icon: 'pipeline', pillars: ['people', 'gov'], keywords: ['DevOps', 'Pipelines'], props: [{ key: 'oidc', label: 'Workload identity federation (no secrets)', type: 'bool', def: true }, { key: 'iac', label: 'Tool', type: 'select', options: ['Bicep (AVM)', 'Terraform (AVM)', 'Manual portal'], def: 'Bicep (AVM)' }] },
   { kind: 'github', label: 'GitHub repo (source of truth)', cat: 'devops', layer: 5, icon: 'branch', pillars: ['people', 'gov'], keywords: [], props: [{ key: 'branchProtection', label: 'Branch protection + reviews', type: 'bool', def: true }, { key: 'secretScanning', label: 'Secret scanning', type: 'bool', def: true }] },
   { kind: 'platformteam', label: 'Platform team', cat: 'devops', layer: 5, icon: 'team', pillars: ['people'], keywords: [], props: [] },
-  { kind: 'workloadteam', label: 'AI workload team', cat: 'devops', layer: 5, icon: 'team', pillars: ['people'], keywords: [], props: [] }
+  { kind: 'workloadteam', label: 'AI workload team', cat: 'devops', layer: 5, icon: 'team', pillars: ['people'], keywords: [], props: [] },
+  // your own building block: name, type, icon, colour, layer, description and free properties are set per box
+  { kind: 'custom', label: 'Custom box', cat: 'custom', layer: 4, icon: 'cube', pillars: [], keywords: ['custom', 'own', 'eigene'], props: [] }
 ];
 
 // Containers (scopes). Nodes inside a container's rectangle belong to it.

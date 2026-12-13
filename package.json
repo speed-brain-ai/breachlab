@@ -1,7 +1,7 @@
 {
   "name": "breachlab",
   "productName": "BreachLab",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Design, layer, attack-simulate and document Azure and hybrid AI architectures - with projects, arc42, Bicep and LLM validation.",
   "main": "main.js",
   "homepage": "https://speedbrain.ai",

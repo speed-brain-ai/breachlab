@@ -23,6 +23,28 @@ Press `M` (or the layers button) to switch the **level map** on and off. It show
 * **Dynamic labels**: names wrap onto two lines instead of being cut off; from 130 % zoom the service type appears under each icon.
 * **Wider text**: drag the edges of the left and right panels (double-click resets); documents use up to 1,600 px.
 
+## Use cases: what the solution delivers
+
+The **Use cases** tab connects a user (actor) with the service they get and the steps through the architecture, for example *"Visitor asks the speedbrain chatbot about John Loschnig"*.
+
+* Fields: name, user story ("As a … I want … so that …"), user (start), delivering service (end), value, service level, ordered steps with a short text each.
+* **Suggest path** finds the route from user to service; **Pick on map** records the steps by clicking components (Enter = done, Backspace = remove last, Esc = cancel).
+* **Focus** dims everything else and numbers the steps; **Play** sends the request step by step with captions; **Step by step** lets you present each hop manually (◀ ❚❚ ▶|).
+* The focused use case is the request path of **Simulate**. Use cases appear in arc42 (section 1 and the runtime view with ▶ Play on map), in the PowerPoint, the repository and the search.
+* The built-in blueprints come with one example use case.
+
+## Lines for presentations
+
+* The **Lines** button (bottom right) and the legend in Properties: show / hide each connection type, click a name to show only that type, ▶ plays every line of a type from start to end, **≋ Flow** animates all visible lines.
+* Each connection: animation (flow start → end, end → start, off), ▶ Play start → end, ⇄ swap direction.
+* **Line types…**: define your own types (name, colour, width, style, arrow, default animation) and choose how the security simulation treats them (like traffic, private link, peering, identity, logs, sync, or drawing only).
+* **Presentation mode** (`P`): hides the side panels, keeps the Lines panel and the use-case player; `P` or `Esc` leaves it.
+
+## Custom boxes and own properties
+
+* **Custom box** (palette group *Custom*): your own building block with type name, icon, colour, layer and description, e.g. *Public website*, *ERP*, *Partner API*.
+* **Own properties** on every component: free key/value pairs (owner, URL, SLA, cost centre …), shown on the technical sheet, exported and searchable.
+
 ## Icons: right-click menu and notes
 
 Right-click any icon: **Technical view**, **Architecture view**, **Notes…** (the same buttons sit at the top of the Properties panel).
@@ -108,7 +130,7 @@ Settings and stored keys stay in `%APPDATA%\speedbrain Cloud Simulator` (the fol
 
 ## Keyboard
 
-`Ctrl+K` search · `M` level map · `L` layered view · `F` fit · `Del` delete · `Ctrl+Z / Ctrl+Y` undo/redo · `Ctrl+S` save · `Ctrl+O` import project file · `Ctrl +/−/0` UI zoom · right-click icon menu · `Esc` stop animation.
+`Ctrl+K` search · `P` presentation mode · `M` level map · `L` layered view · `F` fit · `Del` delete · `Ctrl+Z / Ctrl+Y` undo/redo · `Ctrl+S` save · `Ctrl+O` import project file · `Ctrl +/−/0` UI zoom · right-click icon menu · `Esc` stop animation.
 
 ## About
 

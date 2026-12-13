@@ -155,6 +155,7 @@
         <div class="muted">${esc(p.customer || '')}${S.project ? '' : ' · <button class="linkbtn" data-act="new">create a project</button> to edit goals, KPIs and decisions'}</div>
         ${sec('goals', '1', 'Introduction and goals', `<p>${esc(p.description || 'No description yet.')}</p>
           <h3>Requirements overview</h3><ul>${p.goals.map(g => `<li>${esc(g)}</li>`).join('')}</ul>
+          ${window.SB.usecases ? window.SB.usecases.arc42Html() : ''}
           <h3>Quality goals (KPIs)</h3><table class="t"><tr><th>KPI</th><th>Category</th><th>Target</th><th>Actual</th><th>Status</th></tr>${p.kpis.map(k => `<tr><td>${esc(k.name)}</td><td>${esc(k.category || '')}</td><td>${esc(k.target)} ${esc(k.unit || '')}</td><td>${k.actual == null ? '–' : esc(k.actual)}</td><td>${kStatus(k)}</td></tr>`).join('')}</table>`)}
         ${sec('stakeholders', '1.3', 'Stakeholder analysis', `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:18px;align-items:start"><div class="card" style="max-width:480px">${stakeholderGrid(p.stakeholders)}</div>
           <table class="t"><tr><th>#</th><th>Stakeholder</th><th>Role</th><th>Expectations</th></tr>${p.stakeholders.map((s, i) => `<tr><td class="muted">${i + 1}</td><td>${esc(s.name)}</td><td>${esc(s.role)}</td><td>${esc(s.expectations)}</td></tr>`).join('')}</table></div>`)}
@@ -162,7 +163,7 @@
         ${sec('context', '3', 'Context and scope', `<p class="muted">Business and technical context: who and what interacts with the system. Click an actor to see it on the logical level.</p><div class="card">${contextDiagram(p)}</div>`)}
         ${sec('strategy', '4', 'Solution strategy', `<ul>${strategy.map(x => `<li>${esc(x)}</li>`).join('') || '<li>Add components to derive the strategy.</li>'}</ul>`)}
         ${sec('blocks', '5', 'Building block view (level 1)', `<p class="muted">Click a building block to drill down to the logical level; click a component to jump straight to its technical sheet.</p><div class="cards">${bl.map(b => `<div class="card bb" data-block="${b.id}"><div class="bb-title">${esc(b.title)}</div><div class="muted" style="font-size:11px;margin-bottom:8px">${esc(b.kind)} · ${b.nodes.length} components</div><div class="bb-items">${b.nodes.map(n => `<span class="pill clickable" data-tech="${n.id}">${esc(n.label)}</span>`).join('')}</div></div>`).join('')}</div>`)}
-        ${sec('runtime', '6', 'Runtime view', `<h3>Scenario: employee request</h3>${req ? `<p>${req.map(id => `<span class="pill clickable" data-node="${id}">${esc(core.nodeById(id).label)}</span>`).join(' → ')}</p>` : '<p class="muted">No request path from employees to a service yet.</p>'}
+        ${sec('runtime', '6', 'Runtime view', `${window.SB.usecases ? window.SB.usecases.runtimeHtml() : ''}<h3>Scenario: employee request (shortest network path)</h3>${req ? `<p>${req.map(id => `<span class="pill clickable" data-node="${id}">${esc(core.nodeById(id).label)}</span>`).join(' → ')}</p>` : '<p class="muted">No request path from employees to a service yet.</p>'}
           <div class="cards"><div class="card bb" data-run="simulate"><div class="bb-title">Security simulation</div><div class="muted">Request flow, attack paths, breach animation</div></div><div class="card bb" data-run="order-gpu"><div class="bb-title">Order a GPU instance</div><div class="muted">Catalog order → policy → quota → approval → Bicep → handover</div></div><div class="card bb" data-run="order-chatbot"><div class="bb-title">Chatbot with company data</div><div class="muted">Onboarding, indexing, evaluation, load test, live chat</div></div><div class="card bb" data-run="order-ml"><div class="bb-title">ML training with quality gates</div><div class="muted">Loss curves, evaluation, fairness, canary</div></div></div>`)}
         ${sec('deployment', '7', 'Deployment view', `<table class="t"><tr><th>Scope</th><th>Type</th><th>Components</th></tr>${regions.concat(subs).map(z => `<tr><td>${esc(z.label)}</td><td>${esc((C.ZONE_BY_KIND[z.kind] || {}).label)}</td><td>${S.model.nodes.filter(n => inside(z, n)).length}</td></tr>`).join('')}</table>
           <div class="row"><button data-act="bicep">Show Bicep + scripts</button><button data-act="deploy-sim">Simulate deployment</button><button data-act="rebuild-sim">Destroy + rebuild</button></div>`)}
@@ -179,6 +180,7 @@
     el.querySelectorAll('[data-tech]').forEach(b => b.onclick = ev => { ev.stopPropagation(); bus.emit('drill', { to: 'technical', nodeId: b.dataset.tech }); });
     el.querySelectorAll('[data-node]').forEach(b => b.onclick = () => bus.emit('drill', { to: 'logical', nodeId: b.dataset.node }));
     el.querySelectorAll('[data-run]').forEach(b => b.onclick = () => core.runAct(b.dataset.run));
+    el.querySelectorAll('[data-uc-play]').forEach(b => b.onclick = () => window.SB.usecases.play(b.dataset.ucPlay));
   }
 
   function stakeholderGrid(list) {
@@ -248,7 +250,7 @@
       <div class="cards">${S.model.nodes.slice(0, 60).map(n => { const kb = K.get(n.kind); return `<div class="card bb" data-nb="${n.id}"><div style="display:flex;gap:8px;align-items:center">${I.tileHtml(core.compOf(n), 26)}<div class="bb-title" style="margin:0">${esc(n.label)}</div></div><div class="muted" style="margin-top:6px;font-size:11.5px;line-height:1.4">${esc(firstSentence(kb && kb.how))}</div></div>`; }).join('')}</div>`;
   }
   function sheet(n) {
-    const c = core.compOf(n), kb = K.get(n.kind) || { how: 'No technical description available.', parts: [], security: [], cost: [] };
+    const c = core.compOf(n), kb = n.kind === 'custom' ? { how: (n.look && n.look.desc) || 'Custom building block defined in this project. Add a description in Properties.', parts: [], security: [], cost: [] } : (K.get(n.kind) || { how: 'No technical description available.', parts: [], security: [], cost: [] });
     const b = blockOfNode(n.id);
     const fs = findingsOf(n.id);
     const flagged = new Set(fs.flatMap(f => f.fix && f.fix.type === 'props' ? Object.keys(f.fix.props) : []));
@@ -259,6 +261,7 @@
       <div class="chips">${(c.pillars || []).map(id => { const p = C.PILLARS.find(x => x.id === id); return `<span class="chip" style="border-color:${p.color};color:${p.color}">${p.name}</span>`; }).join('')}</div>
       ${window.SB.notes ? `<h3 style="display:flex;align-items:center;gap:10px">My notes <button data-notes="${esc(n.id)}" style="font-size:11.5px;padding:2px 8px">${n.notes && n.notes.trim() ? 'Edit' : 'Add'}</button></h3>${n.notes && n.notes.trim() ? `<div class="notes-preview" style="max-height:none">${window.SB.notes.render(n.notes)}</div>` : '<p class="muted">No notes yet.</p>'}` : ''}
       <h3>How it works</h3><p>${esc(kb.how)}</p>
+      ${(n.extra || []).filter(r => r.key || r.value).length ? `<h3>Own properties</h3><div class="kv card" style="padding:0">${n.extra.filter(r => r.key || r.value).map(r => `<div>${esc(r.key)}</div><div>${esc(r.value)}</div>`).join('')}</div>` : ''}
       <h3>How it is built</h3><div class="card">${structure(n, kb, nbs)}</div>
       <h3>Configuration in this design</h3>${c.props.length ? `<div class="kv card" style="padding:0">${c.props.map(pd => `<div>${esc(pd.label)}</div><div class="${flagged.has(pd.key) ? 'warn' : ''}">${esc(String(n.props[pd.key]))}${flagged.has(pd.key) ? ' ⚠ see finding' : ''}</div>`).join('')}</div>` : '<p class="muted">No configurable settings in the simulator.</p>'}
       <h3>Security and compliance</h3><ul>${(kb.security || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul>${fs.map(core.findingHtml).join('')}
