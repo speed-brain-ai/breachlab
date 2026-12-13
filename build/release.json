@@ -1,8 +1,8 @@
 {
   "_help": "Release info. Edit name, version and contact here. 'npm start' and 'npm run dist' apply it to package.json automatically ('npm run release' does it on its own). Version format: MAJOR.MINOR.PATCH, e.g. 2.1.0 or 2.1.0-beta.1.",
   "productName": "BreachLab",
-  "version": "2.2.0",
-  "releaseDate": "2026-12-12",
+  "version": "2.3.1",
+  "releaseDate": "2026-12-13",
   "channel": "stable",
   "author": "John Loschnig",
   "email": "mail@johnloschnig.de",
@@ -10,11 +10,9 @@
   "repository": "https://github.com/speed-brain-ai/breachlab",
   "license": "",
   "releaseNotes": [
-    "Use cases: user story, actor, delivering service and steps; focus, play step by step, used by Simulate, in arc42, PowerPoint and search",
-    "Lines for presentations: show/hide and solo per type, play a type from start to end, flow animation, presentation mode (P)",
-    "Own line types with colour, width, style, arrow, animation and simulation meaning",
-    "Custom boxes with type, icon, colour, layer and description; own key/value properties on every component",
-    "4K screens: UI zoom, resizable panels, wrapping labels, wheel zoom up to 400 %",
-    "Notes per icon, project library with delete, search everything (Ctrl+K) with optional BGE-M3"
+    "Tabs: every project and every template opens in its own closable tab; templates never change an open project",
+    "Templates menu (Ctrl+T) replaces the scenario list; Save as project turns a changed template into a project",
+    "Each tab keeps its map, undo history, zoom and agent chat; open tabs come back after a restart",
+    "Agent: chat assistant with handbook RAG (BGE-M3) that builds use cases step by step on the map"
   ]
 }

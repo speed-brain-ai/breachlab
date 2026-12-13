@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('host', {
   onAzOutput: fn => ipcRenderer.on('az:out', (_e, chunk) => fn(String(chunk))),
   onMenu: fn => ipcRenderer.on('menu', (_e, id) => fn(String(id))),
   llm: (system, user, maxTokens) => call('llm:chat', { system, user, maxTokens }),
+  llmChat: (system, messages, maxTokens) => call('llm:chat', { system, messages, maxTokens }),
   uiZoom: op => call('ui:zoom', op),
   onZoom: fn => ipcRenderer.on('ui:zoom', (_e, f) => fn(Number(f))),
   projectsList: () => call('projects:list'),

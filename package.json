@@ -1,19 +1,19 @@
 {
   "name": "breachlab",
   "productName": "BreachLab",
-  "version": "2.2.0",
+  "version": "2.3.1",
   "description": "Design, layer, attack-simulate and document Azure and hybrid AI architectures - with projects, arc42, Bicep and LLM validation.",
   "main": "main.js",
   "homepage": "https://speedbrain.ai",
   "author": "John Loschnig <mail@johnloschnig.de> (https://speedbrain.ai)",
   "license": "SEE LICENSE IN LICENSE",
   "scripts": {
-    "release": "node scripts/apply-release.js",
-    "prestart": "node scripts/apply-release.js",
+    "release": "node scripts/apply-release.js && node scripts/build-handbook.js",
+    "prestart": "node scripts/apply-release.js && node scripts/build-handbook.js",
     "start": "electron .",
-    "predist": "node scripts/apply-release.js",
+    "predist": "node scripts/apply-release.js && node scripts/build-handbook.js",
     "dist": "electron-builder --win portable",
-    "predist:dir": "node scripts/apply-release.js",
+    "predist:dir": "node scripts/apply-release.js && node scripts/build-handbook.js",
     "dist:dir": "electron-builder --win dir"
   },
   "build": {

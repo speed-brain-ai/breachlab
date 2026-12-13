@@ -13,7 +13,7 @@
   const K = window.Knowledge;
   const H = () => window.SB.host;
 
-  const TYPE = { usecase: 'Use case', project: 'Project', node: 'Component', note: 'Note', zone: 'Container', adr: 'Decision', kpi: 'KPI', stakeholder: 'Stakeholder', goal: 'Goal', constraint: 'Constraint', service: 'Azure service', arc42: 'arc42 section' };
+  const TYPE = { manual: 'Handbook', usecase: 'Use case', project: 'Project', node: 'Component', note: 'Note', zone: 'Container', adr: 'Decision', kpi: 'KPI', stakeholder: 'Stakeholder', goal: 'Goal', constraint: 'Constraint', service: 'Azure service', arc42: 'arc42 section' };
   const ARC42 = [['goals', 'Introduction and goals'], ['stakeholders', 'Stakeholder analysis'], ['constraints', 'Constraints'], ['context', 'Context and scope'], ['strategy', 'Solution strategy'], ['blocks', 'Building block view'], ['runtime', 'Runtime view'], ['deployment', 'Deployment view'], ['concepts', 'Crosscutting concepts'], ['decisions', 'Architecture decisions'], ['quality', 'Quality requirements'], ['risks', 'Risks and technical debt'], ['glossary', 'Glossary']];
 
   // ------------------------------------------------------------------ corpus
@@ -58,7 +58,8 @@
     const curId = S.project && S.project.id;
     bundles = bundles.filter(b => b && b.project && b.project.id !== curId);
     if (S.project) bundles.unshift({ project: S.project, model: S.model }); // the open project in its live state
-    const docs = [].concat(...bundles.map(docsForBundle), arc42Docs(), serviceDocs());
+    const manual = window.SB.agent ? window.SB.agent.HB.sections.map(s => ({ type: 'manual', title: s.title, text: s.body.replace(/[#*`]/g, ' ').replace(/\s+/g, ' '), section: s.id })) : [];
+    const docs = [].concat(...bundles.map(docsForBundle), arc42Docs(), serviceDocs(), manual);
     docs.forEach((d, i) => { d.i = i; });
     corpus = { docs, lex: buildLexical(docs), projects: bundles.length };
     dirty = false;
@@ -175,7 +176,7 @@
     if (!results.length) { list.innerHTML = '<div class="muted" style="padding:14px">No results.</div>'; return; }
     list.innerHTML = results.slice(0, 50).map((r, k) => {
       const d = c.docs[r.i];
-      const where = d.type === 'service' ? 'technical sheet' : d.type === 'usecase' ? 'use case on map' : ['adr', 'kpi', 'stakeholder', 'goal', 'constraint', 'project', 'arc42'].includes(d.type) ? 'architecture' : d.type === 'note' ? 'notes' : 'map';
+      const where = d.type === 'manual' ? 'handbook' : d.type === 'service' ? 'technical sheet' : d.type === 'usecase' ? 'use case on map' : ['adr', 'kpi', 'stakeholder', 'goal', 'constraint', 'project', 'arc42'].includes(d.type) ? 'architecture' : d.type === 'note' ? 'notes' : 'map';
       return `<div class="sp-item ${k === cur ? 'on' : ''}" data-k="${k}">
         <div class="sp-type">${esc(TYPE[d.type])}</div>
         <div><div class="sp-title">${mark(d.title, tokens(q))}</div><div class="sp-snip">${snippet(d, q)}</div></div>
@@ -234,6 +235,7 @@
     closePalette();
     if (d.projectId && S.project && d.projectId !== S.project.id) { await window.SB.project.openFromLibrary(d.projectId); toast('Opened project ' + S.project.name, 'good'); }
     const L = window.SB.levels;
+    if (d.type === 'manual') { window.SB.agent.handbook(d.section); return; }
     if (d.type === 'usecase') { if (window.SB.usecases) { core.showTab('uc'); window.SB.usecases.focus(d.ucId); await L.go('logical', { keepView: true }); core.fit(); } }
     else if (d.type === 'node') bus.emit('drill', { to: 'logical', nodeId: d.nodeId });
     else if (d.type === 'note') { bus.emit('drill', { to: 'logical', nodeId: d.nodeId }); setTimeout(() => window.SB.notes.open(d.nodeId), 450); }
@@ -272,5 +274,5 @@
   // background indexing after start (only when semantic search is switched on)
   setTimeout(async () => { await refreshSemEnabled(); if (sem.enabled) ensureIndex(); }, 8000);
 
-  window.SB.search = { open: openPalette, close: closePalette, run, buildCorpus, lexicalSearch, fuse, tokens, fold, docsForBundle, get results() { return results; }, get corpus() { return corpus; }, sem };
+  window.SB.search = { open: openPalette, close: closePalette, run, buildCorpus, buildLexical, lexicalSearch, fuse, tokens, fold, docsForBundle, get results() { return results; }, get corpus() { return corpus; }, sem };
 })();

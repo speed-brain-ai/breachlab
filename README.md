@@ -23,6 +23,12 @@ Press `M` (or the layers button) to switch the **level map** on and off. It show
 * **Dynamic labels**: names wrap onto two lines instead of being cut off; from 130 % zoom the service type appears under each icon.
 * **Wider text**: drag the edges of the left and right panels (double-click resets); documents use up to 1,600 px.
 
+## Agent and handbook
+
+* **Agent** (top bar, `Ctrl+J`): chat assistant. It answers questions about the app from the built-in handbook (small RAG: keyword ranking plus BGE-M3 embeddings when semantic search is on) and shows which handbook sections it used, explains Azure services and your architecture, works out use cases with you and builds them step by step on the map (as a plan you apply; every step can be undone), and writes arc42 content (goals, constraints, stakeholders, decisions) and technical notes. Right-click a component → **Ask the agent about it**.
+* Needs an API key (Settings → AI); without one it answers from the handbook.
+* **Handbook** (`F1`, Help → Handbook): user manual with search; it is also part of `Ctrl+K`. Source: `src/manual/handbook.md` (turned into `handbook.js` by `npm start` / `npm run dist`).
+
 ## Use cases: what the solution delivers
 
 The **Use cases** tab connects a user (actor) with the service they get and the steps through the architecture, for example *"Visitor asks the speedbrain chatbot about John Loschnig"*.
@@ -58,17 +64,29 @@ One search over all projects: components, notes, decisions, KPIs, stakeholders, 
 * **Keyword search** (always on): BM25 ranking, accent folding (ä = a, ß = ss), prefix and compound-word matching, so German and English both work.
 * **Semantic search** (Settings → Search): multilingual **BGE-M3** (BAAI, ONNX int8, about 570 MB, downloaded once from Hugging Face into the data folder) runs locally on the CPU via transformers.js. Embeddings are cached by content hash, so only changes are re-indexed. Keyword and semantic rankings are merged with reciprocal rank fusion.
 
+## Tabs: projects and templates
+
+Every open project and every opened template has its own closable tab below the top bar.
+
+* **Project tabs** hold your own work and are saved automatically to the project library.
+* **Template tabs** (purple, labelled *Template*) hold a blueprint or challenge opened from **Templates** (`Ctrl+T`). You can change and simulate them freely, but nothing is written to the library. **Save as project…** turns a template tab into a project; the template itself stays unchanged.
+* Each tab keeps its own map, undo history, zoom position and agent chat.
+* Closing a changed template asks whether to save it as a project or discard the changes. Closing a project tab never deletes the project.
+* `Ctrl+Tab` / `Ctrl+Shift+Tab` switch tabs, `Ctrl+W` or middle-click closes one, right-click a tab for *Save as project*, *Reset to original* and *Close other tabs*.
+* Open tabs, including changed templates, come back after a restart.
+
 ## Projects
 
 * **New project wizard**: name, customer, start from a blueprint, KPIs ("what the IT solution must achieve"), stakeholders, ADRs and constraints. You can edit all of it later in Project → Edit.
 * **KPIs are measured**: every simulation writes its metrics into the project, for example security score, GPU lead time, p95 latency, groundedness, cost per 1,000 conversations, macro F1, fairness gap and rebuild time. Each KPI shows *met* / *missed*.
 * **Git repository as the source of truth**: *Project → Create repository* writes arc42, ADRs, technical sheets, KPIs, mind map, PNG, optional PowerPoint, Bicep and scripts, plus a GitHub Actions workflow (OIDC). It can create a local git repo (`git init` + commit), a GitHub repo (personal token in Settings, encrypted with Windows DPAPI), or both. Running it again commits only what changed.
-* **Project library**: every project is saved automatically in `%APPDATA%\speedbrain Cloud Simulator\projects`. File → Projects… lists them with **Open** and **Delete**; deleted projects move to `projects\.trash` and can be recovered from there. Projects can still be exported and imported as `.sbproj.json` files.
+* **Project library**: every project is saved automatically in `%APPDATA%\speedbrain Cloud Simulator\projects`. **Projects** (top bar) or File → Projects… lists them with **Open** (each in its own tab) and **Delete** (closes its tab); deleted projects move to `projects\.trash` and can be recovered from there. Projects can still be exported and imported as `.sbproj.json` files.
 
 ## Blueprints and challenges
 
 Blueprints (score 100): secure AI landing zone, GPU training platform, hybrid RAG chatbot (Teams + SharePoint + campus SQL via self-hosted IR), MLOps with quality gates, Azure Arc + Azure Local.
 Challenges (something is forgotten): no firewall, public storage, no MFA, non-EU region, no logging. *Simulate* shows the request path, then animates every realistic attack, breach and exfiltration.
+Both open from **Templates** in a new tab and never change an open project.
 
 ## Customer-order simulations (Simulate menu)
 
@@ -130,7 +148,7 @@ Settings and stored keys stay in `%APPDATA%\speedbrain Cloud Simulator` (the fol
 
 ## Keyboard
 
-`Ctrl+K` search · `P` presentation mode · `M` level map · `L` layered view · `F` fit · `Del` delete · `Ctrl+Z / Ctrl+Y` undo/redo · `Ctrl+S` save · `Ctrl+O` import project file · `Ctrl +/−/0` UI zoom · right-click icon menu · `Esc` stop animation.
+`Ctrl+T` templates · `Ctrl+W` close tab · `Ctrl+Tab` next tab · `Ctrl+K` search · `Ctrl+J` agent · `F1` handbook · `P` presentation mode · `M` level map · `L` layered view · `F` fit · `Del` delete · `Ctrl+Z / Ctrl+Y` undo/redo · `Ctrl+S` save · `Ctrl+O` import project file · `Ctrl +/−/0` UI zoom · right-click icon menu · `Esc` stop animation.
 
 ## About
 

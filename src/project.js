@@ -111,11 +111,13 @@
   }
   async function saveNow() {
     clearTimeout(saveTimer); saveTimer = null;
-    if (!S.project) return;
+    if (!S.project || S.project.transient) return;   // templates are never written to the library
     try { await window.SB.host.projectsSave(bundle()); localStorage.setItem('sbsim.lastProjectId', S.project.id); } catch (e) { console.warn('autosave', e); }
   }
   bus.on('model:changed', autosave);
-  function bundle() { return { app: 'speedbrain-cloud-simulator', version: 2, savedAt: new Date().toISOString(), project: S.project, model: S.model }; }
+  function cancelAutosave() { clearTimeout(saveTimer); saveTimer = null; }
+  const clean = p => p && p.transient ? Object.assign({}, p, { transient: undefined, templateId: undefined }) : p;
+  function bundle() { return { app: 'speedbrain-cloud-simulator', version: 2, savedAt: new Date().toISOString(), project: clean(S.project), model: S.model }; }
   function applyBundle(d, label) {
     const m = core.normalizeModel(d.model || d);
     const p = d.project || newProject({ name: label || 'Imported architecture' });
@@ -125,6 +127,7 @@
     touch();
   }
   function ensureShape(p) {
+    delete p.transient; delete p.templateId;   // a file or library entry is always a real project
     ['goals', 'constraints', 'kpis', 'stakeholders', 'adrs', 'simulations'].forEach(k => { if (!Array.isArray(p[k])) p[k] = []; });
     p.repo = Object.assign({ mode: 'none', localPath: '', url: '', name: slug(p.name || 'project') }, p.repo || {});
   }
@@ -136,7 +139,11 @@
   async function open() {
     const f = await window.host.openFile([{ name: `${window.SB.appName()} project / architecture`, extensions: ['json'] }]);
     if (!f) return;
-    try { applyBundle(JSON.parse(f.content), f.path.split(/[\\/]/).pop().replace(/\.(sbproj|azsim)?\.?json$/, '')); toast('Opened ' + f.path.split(/[\\/]/).pop(), 'good'); }
+    try {
+      const d = JSON.parse(f.content), label = f.path.split(/[\\/]/).pop().replace(/\.(sbproj|azsim)?\.?json$/, '');
+      if (window.SB.tabs) await window.SB.tabs.openBundle(d, label); else applyBundle(d, label);
+      toast('Opened ' + f.path.split(/[\\/]/).pop(), 'good');
+    }
     catch (err) { toast('Could not open: ' + err.message, 'err'); }
   }
   async function restoreLast() {
@@ -151,6 +158,7 @@
     return false;
   }
   async function openFromLibrary(id) {
+    if (window.SB.tabs) return window.SB.tabs.openProject(id);   // each project opens in its own tab
     if (S.project && S.project.id === id) return;
     await saveNow();
     if (window.SB.levels) { window.SB.levels.focus.nodeId = null; window.SB.levels.focus.blockId = null; }
@@ -162,13 +170,14 @@
   // --------------------------------------------------------------- project library dialog (open / delete)
   async function libraryDialog(note) {
     const list = await window.SB.host.projectsList();
-    const cur = S.project && S.project.id;
+    const cur = S.project && !S.project.transient && S.project.id;
+    const inTab = new Set(window.SB.tabs ? window.SB.tabs.openProjectIds() : (cur ? [cur] : []));
     $('#modalCard').className = 'modal-card wide';
     $('#modalCard').innerHTML = `<h2>Projects</h2><div class="muted" style="margin-bottom:10px">Saved automatically. Deleted projects move to the trash folder, so they can be recovered from there.${note ? ' <b style="color:var(--primary)">' + esc(note) + '</b>' : ''}</div>
       <input id="pl-filter" type="search" placeholder="Filter projects…" style="width:100%;margin-bottom:8px">
       <div style="max-height:56vh;overflow:auto"><table class="plib"><thead><tr><th>Project</th><th>Customer</th><th>Components</th><th>Updated</th><th></th></tr></thead><tbody>
-      ${list.map(p => `<tr data-row="${esc(p.id)}" class="${p.id === cur ? 'cur' : ''}"><td><b>${esc(p.name)}</b>${p.id === cur ? ' <span class="status pass">open</span>' : ''}</td><td>${esc(p.customer)}</td><td>${p.nodes}</td><td class="muted">${esc(String(p.updatedAt).slice(0, 16).replace('T', ' '))}</td>
-        <td style="text-align:right;white-space:nowrap"><button data-open="${esc(p.id)}" ${p.id === cur ? 'disabled' : ''}>Open</button> <button class="danger" data-del="${esc(p.id)}">Delete</button></td></tr>`).join('') || '<tr><td colspan="5" class="muted">No projects yet.</td></tr>'}
+      ${list.map(p => `<tr data-row="${esc(p.id)}" class="${p.id === cur ? 'cur' : ''}"><td><b>${esc(p.name)}</b>${p.id === cur ? ' <span class="status pass">active tab</span>' : inTab.has(p.id) ? ' <span class="status open">open in a tab</span>' : ''}</td><td>${esc(p.customer)}</td><td>${p.nodes}</td><td class="muted">${esc(String(p.updatedAt).slice(0, 16).replace('T', ' '))}</td>
+        <td style="text-align:right;white-space:nowrap"><button data-open="${esc(p.id)}" ${p.id === cur ? 'disabled' : ''}>${inTab.has(p.id) ? 'Show' : 'Open'}</button> <button class="danger" data-del="${esc(p.id)}">Delete</button></td></tr>`).join('') || '<tr><td colspan="5" class="muted">No projects yet.</td></tr>'}
       </tbody></table></div>
       <div class="actions"><button id="pl-trash" style="margin-right:auto">Open trash folder</button>${cur ? '<button id="pl-edit">Edit current project…</button><button id="pl-export">Save copy as file…</button>' : ''}<button id="pl-import">Import file…</button><button id="pl-new">New project…</button><button id="pl-close" class="primary">Close</button></div>`;
     $('#modal').classList.remove('hidden');
@@ -191,7 +200,8 @@
         if (wasCurrent) clearTimeout(saveTimer);
         const r = await window.SB.host.projectsDelete(id);
         if (!r || !r.ok) { toast('Could not delete: ' + (r && r.message || 'unknown error'), 'err'); return; }
-        if (wasCurrent) {
+        if (window.SB.tabs) await window.SB.tabs.forgetProject(id);   // closes its tab without saving it again
+        else if (wasCurrent) {
           const rest = (await window.SB.host.projectsList());
           if (rest.length) applyBundle(await window.SB.host.projectsLoad(rest[0].id));
           else { S.project = newProject({ name: 'New AI solution', blueprint: 'baseline' }); core.loadScenario('blank'); touch(); }
@@ -231,11 +241,15 @@ The environment can be rebuilt from code in under an hour</textarea></div>
     $('#w-create').onclick = async () => {
       const p = newProject({ name: $('#w-name').value.trim(), customer: $('#w-cust').value.trim(), description: $('#w-desc').value.trim(), blueprint: bp, goals: $('#w-goals').value.split('\n').map(x => x.trim()).filter(Boolean) });
       p.repo.mode = $('#w-repo').value; p.repo.name = slug($('#w-repname').value || p.name);
-      S.project = p;
-      core.loadScenario(bp);
-      core.S.scenario = { name: p.name, description: p.description };
-      $('#scenarioCard').innerHTML = `<b>${esc(p.name)}</b>${esc(p.customer)} · blueprint: ${esc(bps.find(b => b.id === bp).name)}`;
-      core.closeModal(); touch(); core.showTab('project');
+      const fill = () => {
+        S.project = p;
+        core.loadScenario(bp);
+        core.S.scenario = { name: p.name, description: p.description };
+        $('#scenarioCard').innerHTML = `<b>${esc(p.name)}</b>${esc(p.customer)} · blueprint: ${esc(bps.find(b => b.id === bp).name)}`;
+      };
+      core.closeModal();
+      if (window.SB.tabs) await window.SB.tabs.openNew(fill); else fill();   // a new project opens in its own tab
+      touch(); core.showTab('project');
       toast('Project created. Edit KPIs, stakeholders and decisions in the Project tab.', 'good');
       if (p.repo.mode !== 'none') setTimeout(() => repoDialog(), 400);
     };
@@ -246,10 +260,10 @@ The environment can be rebuilt from code in under an hour</textarea></div>
   function renderTab() {
     const el = $('#tab-project'); if (!el) return;
     const p = S.project;
-    $('#projectLine').textContent = p ? `${p.name} · ${p.customer}` : 'no project';
+    $('#projectLine').textContent = p ? (p.transient ? `Template · ${p.name}` : `${p.name} · ${p.customer}`) : 'no project';
     if (!p) { el.innerHTML = `<div class="empty">No project yet.<br><button class="primary" id="pt-new" style="margin-top:10px">New project…</button></div>`; $('#pt-new').onclick = wizard; return; }
     const kStatus = s => `<span class="status ${s}">${s === 'pass' ? 'met' : s === 'fail' ? 'missed' : 'open'}</span>`;
-    el.innerHTML = `<div class="p-title">${esc(p.name)}</div><div class="p-sub">${esc(p.customer)} · updated ${esc(p.updatedAt.slice(0, 16).replace('T', ' '))}</div>
+    el.innerHTML = (p.transient ? `<div class="tpl-banner"><b>Template</b> Changes stay in this tab and are not saved. Save it as a project to keep your work.<button class="primary" id="pt-saveas">Save as project…</button></div>` : '') + `<div class="p-title">${esc(p.name)}</div><div class="p-sub">${esc(p.customer)} · updated ${esc(p.updatedAt.slice(0, 16).replace('T', ' '))}</div>
       <div class="muted" style="margin:8px 0;line-height:1.5">${esc(p.description)}</div>
       <div class="row"><button id="pt-edit" class="primary">Edit project…</button><button id="pt-lib">Projects…</button><button id="pt-repo">Repository…</button><button id="pt-arch">arc42 view ↑</button></div>
       <div class="section-title">KPIs <span class="spacer"></span><button class="linkbtn" id="pt-kpi">edit</button></div>
@@ -263,6 +277,7 @@ The environment can be rebuilt from code in under an hour</textarea></div>
       <div class="muted" style="line-height:1.6">${p.repo.mode === 'none' ? 'Not connected yet.' : `Mode: ${esc(p.repo.mode)}<br>${p.repo.localPath ? 'Local: ' + esc(p.repo.localPath) + '<br>' : ''}${p.repo.url ? 'Online: ' + esc(p.repo.url) + '<br>' : ''}Last sync: ${esc(p.repo.lastSync ? p.repo.lastSync.slice(0, 16).replace('T', ' ') : 'never')}`}</div>
       <div class="section-title">Simulation log</div>
       ${p.simulations.length ? p.simulations.slice(0, 8).map(r => `<div style="margin-bottom:4px"><span class="status ${r.passed ? 'pass' : 'fail'}">${r.passed ? 'pass' : 'fail'}</span> ${esc(r.type)} <span class="muted">${esc(r.at.slice(5, 16).replace('T', ' '))}</span></div>`).join('') : '<div class="muted">No simulations yet.</div>'}`;
+    if ($('#pt-saveas')) $('#pt-saveas').onclick = () => window.SB.tabs.saveAsProject();
     $('#pt-edit').onclick = () => editor('general');
     $('#pt-kpi').onclick = () => editor('kpis');
     $('#pt-adr').onclick = () => editor('adrs');
@@ -326,6 +341,7 @@ The environment can be rebuilt from code in under an hour</textarea></div>
   // --------------------------------------------------------------- repository
   async function repoDialog() {
     const p = S.project; if (!p) return wizard();
+    if (p.transient) return window.SB.tabs.saveAsProject('A repository belongs to a project. Save this template as a project first.');
     const st = await window.host.getSettings();
     $('#modalCard').className = 'modal-card wide';
     $('#modalCard').innerHTML = `<h2>Repository: source of truth</h2>
@@ -381,9 +397,9 @@ The environment can be rebuilt from code in under an hour</textarea></div>
   // --------------------------------------------------------------- wiring
   Object.assign(core.ACTIONS, {
     project: () => libraryDialog(), projects: () => libraryDialog(),
-    new: wizard, save: async () => { await saveNow(); toast('Project saved in the library. Use Export → project file for a copy.', 'good'); }, 'save-file': save, open, repo: repoDialog
+    new: wizard, save: async () => { if (S.project && S.project.transient) return window.SB.tabs.saveAsProject(); await saveNow(); toast('Project saved in the library. Use Export → project file for a copy.', 'good'); }, 'save-file': save, open, repo: repoDialog
   });
-  bus.on('project:changed', () => { $('#projectBtn').textContent = S.project ? (S.project.name.length > 22 ? S.project.name.slice(0, 21) + '…' : S.project.name) + ' ▾' : 'Project ▾'; });
+  // the button opens the library; the open projects themselves are shown as tabs (tabs.js)
 
-  window.SB.project = { METRICS, newProject, recordSim, evalKpi, renderTab, wizard, editor, repoDialog, save, open, restoreLast, applyBundle, bundle, slug, touch, saveNow, openFromLibrary, libraryDialog, STAKEHOLDER_PRESET, ADR_PRESET };
+  window.SB.project = { METRICS, newProject, recordSim, evalKpi, renderTab, wizard, editor, repoDialog, save, open, restoreLast, applyBundle, bundle, slug, touch, saveNow, cancelAutosave, ensureShape, openFromLibrary, libraryDialog, STAKEHOLDER_PRESET, ADR_PRESET };
 })();

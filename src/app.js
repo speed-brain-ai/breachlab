@@ -601,6 +601,7 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
       { label: 'Technical view', hint: 'double-click', run: () => window.SB.bus.emit('drill', { to: 'technical', nodeId: id }) },
       { label: 'Architecture view', hint: 'arc42', run: () => window.SB.bus.emit('drill', { to: 'architecture', nodeId: id }) },
       { label: notes ? 'Notes… ✎' : 'Notes… (new)', run: () => window.SB.notes && window.SB.notes.open(id) },
+      { label: 'Ask the agent about it', hint: 'Ctrl+J', run: () => window.SB.agent && window.SB.agent.explain(id) },
       '-',
       { label: 'Delete', hint: 'Del', disabled: S.mode !== 'topology', run: () => deleteSelection() }
     ]);
@@ -1457,27 +1458,25 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
   }
 
   // ---------------------------------------------------------------- scenarios & init
-  function loadModel(m, scen) {
+  // opts (used by tabs): { history, future, view } restore a tab's undo stack and viewport instead of fitting
+  function loadModel(m, scen, opts) {
+    opts = opts || {};
     stopAnimations();
-    S.model = m; S.history = []; S.future = []; S.sel = null; S.aiFindings = []; S.aiResult = null; S.simulated = false;
+    S.model = m; S.history = opts.history || []; S.future = opts.future || []; S.sel = null; S.aiFindings = []; S.aiResult = null; S.simulated = false;
     S.scenario = scen || null;
     S.disp = {}; layout = null; L.bands.innerHTML = '';
     els.nodes.forEach(g => g.remove()); els.nodes.clear(); els.edges.forEach(g => g.remove()); els.edges.clear(); els.zones.forEach(g => g.remove()); els.zones.clear();
     if (S.mode === 'layered') computeLayered(true);
     afterModelChange();
     $('#scenarioCard').innerHTML = scen ? `<b>${esc(scen.name)}</b>${esc(scen.description)}` : '';
-    requestAnimationFrame(fit);
+    if (opts.view) { S.view = Object.assign({}, opts.view); applyView(); } else requestAnimationFrame(fit);
     window.SB.bus.emit('model:loaded');
   }
+  // loads a template into the CURRENT tab (internal use: new project wizard, tabs); users open templates in a new tab (tabs.js)
   function loadScenario(id) {
     const sc = window.Scenarios.SCENARIOS.find(s => s.id === id);
     loadModel(window.Scenarios.get(id), sc);
-    $('#scenario').value = id;
   }
-
-  { const groups = {}; window.Scenarios.SCENARIOS.forEach(sc => { (groups[sc.group || 'Blueprints'] = groups[sc.group || 'Blueprints'] || []).push(sc); });
-    $('#scenario').innerHTML = Object.entries(groups).map(([g, list]) => `<optgroup label="${esc(g)}">${list.map(sc => `<option value="${sc.id}">${esc(sc.name)}</option>`).join('')}</optgroup>`).join(''); }
-  $('#scenario').addEventListener('change', ev => { loadScenario(ev.target.value); window.SB.bus.emit('blueprint', ev.target.value); });
   $$('#viewSeg button').forEach(b => b.addEventListener('click', () => setMode(b.dataset.view)));
   const ACTIONS = {
     export: exportPng,

@@ -1,0 +1,164 @@
+# BreachLab handbook
+
+## What BreachLab is
+BreachLab is a desktop app for designing, explaining and testing Azure AI solutions, including the connection to the company campus. You draw the architecture as a map, describe what it delivers to users (use cases), and let the app check it, animate it and document it.
+What BreachLab simulates: a rule engine with about 50 rules checks the design for missing controls (network exposure, identity, data protection and EU rules, monitoring, governance, cost, DevOps). Paths through the map (for example from the internet or an attacker to your data) are analysed on the graph of connections.
+What it does not simulate: real network packets, IP addresses, ports, NSG rules or real attacks. Whether a deployed environment is really closed is shown by `what-if`, a test deployment, Azure Policy and Defender for Cloud.
+The customer-order simulations (GPU, chatbot, ML training) and the deployment timeline are scripted with example numbers. They are for learning and presenting, not for sizing.
+
+## Quick start
+1. Open a blueprint from **Templates** (top bar, `Ctrl+T`), for example **Hybrid RAG chatbot**. It opens in a new tab; your projects stay untouched. Or start with **Blank canvas** to build from scratch.
+2. Open the **Use cases** tab on the right and press **▶ Play**: the request runs step by step from the user to the service.
+3. Press **Simulate**: the security check runs, findings appear in the **Findings** tab and attacks are animated.
+4. Double-click a component to see how it works (technical level); switch to **Architecture** for the arc42 document.
+5. Use **Deploy → Bicep** to see the infrastructure code, **Export → PowerPoint** for a deck.
+6. Ask the **Agent** (button in the top bar, `Ctrl+J`) anything about the app or your architecture.
+
+## Starting from scratch
+Choose **Templates → Blank canvas**, or **File → New project…** and the blank blueprint. Both open in a new tab.
+A good order for a new solution:
+1. Write down the use case first: who uses it and what do they get? (Use cases tab → New use case.)
+2. Place the user (Employees or Internet) and the service that delivers the result (for example App Service + Microsoft Foundry).
+3. Add the containers: tenant, subscription, region, VNet. Components inside a container rectangle belong to it.
+4. Connect the components along the request (traffic), then add identity (Entra ID), private endpoints and DNS, firewall and monitoring.
+5. Run **Simulate** after each step and fix the findings.
+6. Ask the Agent "Build the use case step by step" to let it propose and draw the missing parts with you.
+
+## The three levels and the level map
+BreachLab shows every project on three linked levels:
+- **Architecture** (arc42): goals, use cases, stakeholders, constraints, system context, building blocks, runtime view, deployment, decisions (ADRs), quality, risks, glossary.
+- **Logical**: the interactive map with components, containers and connections.
+- **Technical**: one sheet per component: how it works, how it is built, configuration, security, cost drivers, connections, Bicep snippet, your notes and own properties.
+Drill down: double-click a component (logical → technical), click a building block in arc42 (architecture → logical). Right-click a component for **Technical view**, **Architecture view** and **Notes**.
+The **level map** (`M` or the layers button) shows the three levels as planes and where you are.
+
+## Working on the map
+- **Add**: drag a component or container from the palette on the left (search field at the top of the palette).
+- **Connect**: hover a component and drag its small handle onto another component. The connection type is guessed and can be changed in Properties.
+- **Select**: click; the Properties tab shows settings such as public access, MFA, region or SKU. Settings drive the security rules.
+- **Delete**: `Del`. **Undo / redo**: `Ctrl+Z` / `Ctrl+Y`.
+- **Zoom**: mouse wheel at the cursor (15–400 %), `F` fits the map, Shift + wheel pans sideways. Drag empty space to pan.
+- **Layered view** (`L`): the same map bottom-up in layers from technology to tenant, with the five pillars (cost, governance, security, EU data protection, people/DevOps).
+- From 130 % zoom each icon also shows its service type.
+
+## Connection types and lines
+Built-in types: **traffic**, **private link** and **peering** carry packets in the simulation; **identity**, **logs** and **sync** are relationships.
+- **Lines panel** (button **Lines**, bottom right) and the legend in Properties: tick boxes show or hide a type; click a type name to show only that type (click again for all); **▶** draws every line of that type from start to end; **≋ Flow** animates all visible lines.
+- Per connection (select it): animation **flow start → end / end → start / off**, **▶ Play start → end**, **⇄ Swap direction**.
+- **Line types…**: define your own types with name, colour, width, style, arrow and default animation, and choose how the simulation treats them (like traffic, private link, peering, identity, logs, sync, or drawing only). Deleting a type turns its connections into the kind it behaved like.
+- **Presentation mode** (`P`): hides the side panels; the Lines panel and the use-case player stay. `P` or `Esc` leaves it.
+
+## Custom boxes and own properties
+- **Custom box** (palette group *Custom*): your own building block. In Properties set the type name (for example *Public website*, *ERP*, *Partner API*), icon, colour, layer and a description. The description appears on the technical sheet.
+- **Own properties**: every component has a list of free key/value pairs (owner, URL, SLA, cost centre…). They show on the technical sheet, in exports and in the search.
+- Custom boxes are not deployed by Bicep; they are documentation and simulation elements.
+
+## Use cases
+A use case says what the solution delivers to a user: user story, user (start), delivering service (end), value, service level and the ordered steps through the map.
+- **New use case** in the Use cases tab. **Suggest path** finds the route from user to service over the connections. **Pick on map** records steps by clicking components (`Enter` = done, `Backspace` = remove last, `Esc` = cancel).
+- **Focus** dims everything else and numbers the steps. **▶ Play** runs the request with captions; **Step by step** lets you present each hop with ◀ ▶|.
+- The focused use case is the request path of **Simulate**.
+- Use cases appear in arc42 (section 1 and the runtime view with ▶ Play on map), the PowerPoint, the repository and the search.
+- Good user stories follow: "As a <role> I want <capability> so that <benefit>".
+
+## Security simulation (Simulate)
+**Simulate** first sends the request (the focused use case or the shortest path from the employees to the AI service), then runs the rule engine and animates every realistic attack: exposure, breaches and data exfiltration.
+- The score (0–100) is in the status bar; findings are listed by severity in the **Findings** tab. Each finding explains why it matters and often has **Fix**, which changes the map.
+- The rules cover: public endpoints, missing private endpoints and private DNS, uncontrolled egress, firewall without FQDN allow-list, WAF, public IPs; Entra ID, MFA, PIM, device compliance, API keys instead of managed identity, secrets in pipelines; non-EU regions, global deployments, DPIA, EU AI Act register, oversharing, content safety; logs, Sentinel, Defender, backup; policy, budgets, idle GPUs, infrastructure as code, approvals, branch protection, Azure Arc, untrusted MCP tools.
+- The **Challenges** under **Templates** each forget one control, to practise. Each opens in its own tab.
+
+## The Agent
+The Agent is a chat assistant (button **Agent** in the top bar, `Ctrl+J`). It
+- answers questions about the app from this handbook (it shows which handbook sections it used),
+- explains Azure services and your architecture,
+- works out a use case with you and builds it step by step on the map (each step is shown and can be undone with `Ctrl+Z`),
+- writes the arc42 content (goals, constraints, stakeholders, decisions) and technical notes for components.
+It needs an API key (Settings → AI). Without a key it still answers from the handbook. With **Semantic search** (Settings → Search) the handbook is searched with the multilingual BGE-M3 model, so questions in German or English find the right sections.
+Changes proposed by the Agent are listed as a plan; press **Apply step by step** to let it build them on the map, or **Auto-apply** to skip the confirmation.
+
+## AI validate
+**AI validate** sends the map as JSON to the language model, which judges it like a security architect and returns findings and attack paths that the app animates. It is a second opinion and can vary between runs; the rule engine is deterministic.
+
+## Customer-order simulations
+Under **Simulate**:
+- **Order a GPU server / platform**: policy check, vCPU quota per SKU family, approval against the budget, provisioning, hardening and handover, with a timeline and the utilisation of the first week.
+- **Chatbot with company data**: DPIA, onboarding, indexing, security review, evaluation (groundedness, relevance), red team, load test and a live demo chat with sources.
+- **ML training with quality focus**: data validation, training with live loss and accuracy curves and early stopping, confusion matrix, fairness, quality gates and canary rollout. You can inject overfitting, label leakage, class imbalance, drift or label noise; the matching gate fails and explains why.
+Prices and durations are examples and can be edited in the order form. Results are written into the project KPIs.
+
+## Tabs: projects and templates
+Every open project and every opened template has its own tab below the top bar. Switching tabs keeps each tab's map, undo history, zoom position and Agent chat.
+- **Project tab** (folder icon, teal line): your own work. It is saved automatically to the project library.
+- **Template tab** (purple, labelled TEMPLATE): a blueprint or challenge opened from **Templates**. You can change and simulate it freely; nothing is saved to the library. A dot on the tab means it has changes. **Save as project…** (in the Project tab on the right, the tab's right-click menu or `Ctrl+S`) turns it into a project; the template itself stays unchanged.
+- Opening a template that is already open switches to its tab. **Reset to original…** (right-click the tab) loads the template again.
+- Close a tab with **×**, middle-click or `Ctrl+W`. Closing a changed template asks whether to save it as a project or discard the changes. Closing a project tab never deletes the project; it stays in the library.
+- `Ctrl+Tab` / `Ctrl+Shift+Tab` switch tabs; **+** at the end of the tab bar opens a new project, a project from the library or a template.
+- Open tabs come back after a restart, including changes in template tabs.
+- Tabs cannot be switched while a simulation runs (press `Esc` first) or while the Agent applies a plan.
+
+## Projects and KPIs
+Projects are saved automatically in the library (`%APPDATA%\speedbrain Cloud Simulator\projects`). **Projects** (top bar) or **File → Projects…** lists them with **Open** (or **Show** if it is already open in a tab) and **Delete**; deleting a project closes its tab; deleted projects move to a trash folder and can be recovered there. **Save project as file** and **Import project file** exchange `.sbproj.json` files.
+A project holds name, customer, description, goals, KPIs (what the IT solution must achieve), stakeholders (power/interest grid), architecture decisions (ADRs) and constraints, plus the map with its use cases. KPIs show *met* or *missed* after the simulations.
+
+## Notes
+Every component can have notes: right-click → **Notes…**, or the **Notes** button in Properties. The editor supports Markdown (bold, italic, headings, lists, code), web links and links to other components (`[[Name]]` or the ◆ button). Components with notes show a blue badge; notes appear on the technical sheet. With **Settings → Notes** switched on, notes are exported to the repository as `docs/notes/*.md`.
+
+## Search
+`Ctrl+K` searches everything: components, notes, use cases, decisions, KPIs, stakeholders, arc42 sections, the Azure service catalog and this handbook, across all projects. Results jump to the map, the technical sheet, the arc42 section or the handbook.
+Keyword search always works (accent folding, prefix and compound-word matching). **Semantic search** with BGE-M3 (Settings → Search) adds search by meaning in many languages; the model (about 570 MB) is downloaded once and runs locally.
+
+## Infrastructure as code and deployment
+**Deploy → Bicep** generates `main.bicep` from the map: VNets and subnets, peering, Azure Firewall with policy and routes, private endpoints with private DNS zones, AI and data services, role assignments for managed identities and diagnostic settings. Custom boxes, campus components and management groups or subscriptions are not deployed.
+Deployment uses **deployment stacks**, so a whole solution can be created, destroyed and rebuilt from code:
+- preview: `az deployment group what-if`
+- deploy: `az stack group create … --action-on-unmanage deleteAll`
+- destroy: `az stack group delete … --action-on-unmanage deleteAll`
+**Simulate deploy / destroy / rebuild** shows a timeline without Azure. **Run with Azure CLI** really deploys: it needs the Azure CLI, `az login` and a subscription, resource group and location in Settings. Deploy and destroy ask for confirmation. Real deployments cost money: firewalls, gateways and API Management run per hour. Check SKUs and model versions before production use.
+
+## Repository
+**Project → Repository…** creates a local git repository, a GitHub repository (token in Settings), or both, with arc42, ADRs, technical descriptions, KPIs, use cases, mind map, PNG, optional PowerPoint, Bicep, scripts and a GitHub Actions workflow with OIDC. Running it again commits only what changed.
+
+## Exports
+**Export**: PowerPoint deck in speedbrain style (goals, use cases, KPIs, stakeholders, context, architecture, decisions, security, simulations, deployment, next steps), mind map (viewer, PNG, SVG, FreeMind, markmap), infographic (SVG, PNG) and a PNG of the map.
+
+## Settings
+- **AI**: provider (Anthropic, OpenAI, Azure OpenAI), model and API key. The key is encrypted with Windows DPAPI and never written to project files.
+- **GitHub**: owner and token for repositories.
+- **Azure CLI**: subscription, resource group, location and stack name for real deployments.
+- **Display**: UI zoom (also `Ctrl` + mouse wheel, `Ctrl +` / `Ctrl −` / `Ctrl 0`). Drag the panel edges to make them wider.
+- **Notes**: export notes to the repository.
+- **Search**: semantic search with BGE-M3.
+- **Icons**: folder with the official Azure icon pack to replace the built-in icons.
+Name, version and contact data of the app are in `build/release.json`.
+
+## Keyboard shortcuts
+`Ctrl+T` templates · `Ctrl+W` close tab · `Ctrl+Tab` / `Ctrl+Shift+Tab` next / previous tab · `Ctrl+K` search · `Ctrl+J` agent · `F1` handbook · `P` presentation mode · `M` level map · `L` layered view · `F` fit · `Del` delete · `Ctrl+Z` / `Ctrl+Y` undo / redo · `Ctrl+S` save · `Ctrl+O` import project file · `Ctrl +` / `Ctrl −` / `Ctrl 0` UI zoom · `Esc` stop animation · right-click an icon for its menu.
+
+## Azure terms in short
+- **Tenant**: the organisation's Microsoft Entra ID directory; all identities and subscriptions belong to it.
+- **Management group**: folder above subscriptions to apply policies and access to many subscriptions at once.
+- **Subscription**: billing and access boundary that contains resource groups; landing zones use separate subscriptions for connectivity, management and each workload.
+- **Resource group**: container for resources with the same lifecycle; deployment stacks deploy into one resource group.
+- **Region**: Azure datacentre location, for example Germany West Central; EU regions keep data in the EU.
+- **VNet / subnet**: private network in Azure; hub-and-spoke connects workload VNets (spokes) through a central hub.
+- **Private endpoint**: a private IP address in your VNet for a PaaS service, so traffic does not use the public internet; needs private DNS zones.
+- **Azure Firewall**: central firewall in the hub; controls outbound traffic with an FQDN allow-list.
+- **ExpressRoute / VPN gateway**: private connection from the campus to Azure.
+- **Microsoft Entra ID**: identity service; **Conditional Access** sets sign-in rules such as phishing-resistant MFA; **PIM** gives admin rights just in time.
+- **Managed identity**: identity of an Azure resource, used instead of API keys.
+- **API Management**: gateway in front of APIs and models for authentication, quotas and logging.
+- **Microsoft Foundry**: platform for AI models and agents (formerly Azure AI Foundry / Azure OpenAI).
+- **Azure AI Search**: search index for retrieval-augmented generation (RAG).
+- **Azure Machine Learning**: workspace, compute and endpoints to train and serve your own models.
+- **Defender for Cloud / Sentinel / Log Analytics**: security posture, SIEM and central logs.
+- **Azure Policy**: rules that audit or deny configurations, for example "no public network access".
+- **Bicep / deployment stack**: infrastructure as code and the unit that is created and deleted together.
+
+## Troubleshooting
+- **The Agent says no API key**: Settings → AI, choose a provider and paste the key.
+- **Semantic search shows an error**: the BGE-M3 model is downloaded from huggingface.co on first use; check the internet connection or proxy, then Settings → Search → Download / load model now.
+- **Run with Azure CLI fails**: install the Azure CLI, run `az login`, and set subscription, resource group and location in Settings.
+- **Windows warns when starting the exe**: the exe is not code-signed; choose "More info → Run anyway".
+- **A project is gone**: File → Projects… → Open trash folder; copy the file back into the projects folder.
+- **My changes in a template are gone**: template tabs are not projects. Use **Save as project…** before closing a template you want to keep.
+- **The project I opened from the library did not replace my map**: that is intended; it opens in its own tab. Look at the tab bar.

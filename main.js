@@ -74,12 +74,12 @@ function buildMenu() {
   const act = id => () => send('menu', id);
   const item = (label, id, accel) => ({ label, click: act(id), accelerator: accel, registerAccelerator: false });
   const template = [
-    { label: 'File', submenu: [item('New project…', 'new'), item('Projects…', 'projects'), item('Import project file…', 'open', 'Ctrl+O'), item('Save project', 'save', 'Ctrl+S'), item('Save project as file…', 'save-file'), { type: 'separator' }, item('Repository (local / GitHub)…', 'repo'), { label: 'Export', submenu: [item('PowerPoint presentation', 'export-pptx'), item('Mindmap', 'mindmap'), item('Infographic', 'infographic'), item('Map as PNG', 'export')] }, { type: 'separator' }, item('Settings…', 'settings'), { type: 'separator' }, { role: 'quit' }] },
-    { label: 'View', submenu: [item('Architecture level (arc42)', 'level:architecture'), item('Logical level (map)', 'level:logical'), item('Technical level', 'level:technical'), { type: 'separator' }, item('Topology', 'view:topology'), item('Layered bottom-up', 'view:layered', 'L'), item('Level map on/off', 'levelmap', 'M'), item('Fit to screen', 'fit', 'F'), { type: 'separator' }, { label: 'Zoom in (UI)', accelerator: 'CmdOrCtrl+=', click: () => zoomOp('in') }, { label: 'Zoom out (UI)', accelerator: 'CmdOrCtrl+-', click: () => zoomOp('out') }, { label: 'Actual size (UI)', accelerator: 'CmdOrCtrl+0', click: () => zoomOp('reset') }, { type: 'separator' }, item('Search everything…', 'search', 'Ctrl+K'), { type: 'separator' }, { role: 'togglefullscreen' }, { role: 'toggleDevTools', label: 'Developer tools' }] },
+    { label: 'File', submenu: [item('New project…', 'new'), item('Projects…', 'projects'), item('Templates…', 'templates', 'Ctrl+T'), item('Import project file…', 'open', 'Ctrl+O'), item('Save project', 'save', 'Ctrl+S'), item('Save project as file…', 'save-file'), { type: 'separator' }, item('Close tab', 'tab-close', 'Ctrl+W'), { type: 'separator' }, item('Repository (local / GitHub)…', 'repo'), { label: 'Export', submenu: [item('PowerPoint presentation', 'export-pptx'), item('Mindmap', 'mindmap'), item('Infographic', 'infographic'), item('Map as PNG', 'export')] }, { type: 'separator' }, item('Settings…', 'settings'), { type: 'separator' }, { role: 'quit' }] },
+    { label: 'View', submenu: [item('Architecture level (arc42)', 'level:architecture'), item('Logical level (map)', 'level:logical'), item('Technical level', 'level:technical'), { type: 'separator' }, item('Topology', 'view:topology'), item('Layered bottom-up', 'view:layered', 'L'), item('Level map on/off', 'levelmap', 'M'), item('Fit to screen', 'fit', 'F'), { type: 'separator' }, { label: 'Zoom in (UI)', accelerator: 'CmdOrCtrl+=', click: () => zoomOp('in') }, { label: 'Zoom out (UI)', accelerator: 'CmdOrCtrl+-', click: () => zoomOp('out') }, { label: 'Actual size (UI)', accelerator: 'CmdOrCtrl+0', click: () => zoomOp('reset') }, { type: 'separator' }, item('Search everything…', 'search', 'Ctrl+K'), { type: 'separator' }, item('Next tab', 'tab-next', 'Ctrl+Tab'), item('Previous tab', 'tab-prev', 'Ctrl+Shift+Tab'), { type: 'separator' }, { role: 'togglefullscreen' }, { role: 'toggleDevTools', label: 'Developer tools' }] },
     { label: 'Simulate', submenu: [item('Security simulation', 'simulate'), item('Chaos: human error', 'chaos'), { type: 'separator' }, item('Order: GPU training instance', 'order-gpu'), item('Order: chatbot with company data', 'order-chatbot'), item('Order: ML training + quality gates', 'order-ml'), { type: 'separator' }, item('Build-up presentation', 'buildup')] },
     { label: 'Deploy', submenu: [item('Bicep and scripts', 'bicep'), item('Deploy (simulated)', 'deploy-sim'), item('Destroy (simulated)', 'destroy-sim'), item('Destroy + rebuild (simulated)', 'rebuild-sim'), { type: 'separator' }, item('Run with Azure CLI…', 'az-run')] },
     { label: 'AI', submenu: [item('Validate and judge the simulation', 'aivalidate'), item('AI consultant', 'advisor')] },
-    { label: 'Help', submenu: [item(`About ${RELEASE.productName}`, 'about'), ...(RELEASE.website ? [{ label: RELEASE.website.replace(/^https:\/\/(www\.)?/, '').replace(/\/$/, ''), click: () => shell.openExternal(RELEASE.website) }] : [])] }
+    { label: 'Help', submenu: [item('Handbook', 'handbook', 'F1'), item('Agent (chat)', 'agent', 'Ctrl+J'), { type: 'separator' }, item(`About ${RELEASE.productName}`, 'about'), ...(RELEASE.website ? [{ label: RELEASE.website.replace(/^https:\/\/(www\.)?/, '').replace(/\/$/, ''), click: () => shell.openExternal(RELEASE.website) }] : [])] }
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
@@ -472,7 +472,22 @@ ipcMain.handle('az:run', async (_e, { action, files, project }) => {
 });
 
 // ---------- LLM ----------
-ipcMain.handle('llm:chat', async (_e, { system, user, maxTokens }) => {
+// normalises a chat history: only user/assistant turns, starting with the user, alternating, last one from the user
+function chatMessages(history, user) {
+  const out = [];
+  (Array.isArray(history) ? history : []).forEach(m => {
+    if (!m || !['user', 'assistant'].includes(m.role)) return;
+    const content = String(m.content || '').slice(0, 30000);
+    if (!content) return;
+    if (out.length && out[out.length - 1].role === m.role) out[out.length - 1].content += '\n\n' + content;
+    else out.push({ role: m.role, content });
+  });
+  if (user) { if (out.length && out[out.length - 1].role === 'user') out[out.length - 1].content += '\n\n' + user; else out.push({ role: 'user', content: String(user) }); }
+  while (out.length && out[0].role !== 'user') out.shift();
+  return out.length ? out : [{ role: 'user', content: '' }];
+}
+// `messages` (chat history: [{role:'user'|'assistant', content}]) or a single `user` prompt
+ipcMain.handle('llm:chat', async (_e, { system, user, messages: history, maxTokens }) => {
   const s = readSettings();
   const key = getKey();
   if (!key) throw new Error('No API key configured. Open Settings and add one.');
@@ -483,13 +498,13 @@ ipcMain.handle('llm:chat', async (_e, { system, user, maxTokens }) => {
     res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: s.model || 'claude-sonnet-5-5', max_tokens: max, system, messages: [{ role: 'user', content: user }] })
+      body: JSON.stringify({ model: s.model || 'claude-sonnet-5-5', max_tokens: max, system, messages: chatMessages(history, user) })
     });
     data = await res.json();
     if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
     return (data.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n');
   }
-  const messages = [{ role: 'system', content: system }, { role: 'user', content: user }];
+  const messages = [{ role: 'system', content: system }, ...chatMessages(history, user)];
   if (provider === 'openai') {
     res = await fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, body: JSON.stringify({ model: s.model || 'gpt-4o', messages, response_format: { type: 'json_object' } }) });
   } else if (provider === 'azure') {

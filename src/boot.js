@@ -14,9 +14,14 @@
   document.getElementById('brand').title = `${name} ${SB.release.version}`;
   document.getElementById('aboutBtn').title = `About ${name}`;
   try { const files = await window.host.loadIcons(); if (files && files.length) { core.I.applyIconPack(files); core.rebuildIcons(); } } catch (e) { /* optional */ }
-  if (!(await SB.project.restoreLast())) {
-    core.S.project = SB.project.newProject({ name: 'Secure AI landing zone (demo)', customer: 'Contoso AG', description: 'Reference landing zone for internal AI assistants: private, EU-only, governed and rebuildable from code.', blueprint: 'baseline' });
-    core.loadScenario('baseline');
+  // open tabs of the last session (projects and templates), or the last project
+  if (!(await SB.tabs.restore())) {
+    await SB.tabs.openNew(() => {
+      core.S.project = SB.project.newProject({ name: 'Secure AI landing zone (demo)', customer: 'Contoso AG', description: 'Reference landing zone for internal AI assistants: private, EU-only, governed and rebuildable from code.', blueprint: 'baseline' });
+      core.loadScenario('baseline');
+      core.S.scenario = { name: core.S.project.name, description: core.S.project.description };
+      document.getElementById('scenarioCard').innerHTML = `<b>${core.esc(core.S.project.name)}</b>${core.esc(core.S.project.description)}`;
+    });
     SB.project.touch();
   }
   SB.project.renderTab();
