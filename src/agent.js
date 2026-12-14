@@ -129,7 +129,7 @@ Allowed actions:
 {"op":"project","description":"text","goals":["…"],"constraints":["…"],"stakeholders":[{"name":"","role":"","power":1-5,"interest":1-5,"expectations":""}],"adrs":[{"title":"","status":"proposed|accepted","context":"","decision":"","consequences":""}]}
 {"op":"notes","id":"node id","text":"markdown"}
 {"op":"lines","show":["kinds"],"hide":["kinds"]}
-{"op":"open","what":"handbook|settings|projects|search|bicep|simulate"}`;
+{"op":"open","what":"handbook|settings|projects|search|bicep|simulate|azcheck|templates"}`;
 
   // ------------------------------------------------------------------ chat state and UI
   const chat = []; // { role: 'user'|'assistant', content, sources?, actions?, suggestions?, state? }
@@ -296,7 +296,7 @@ Allowed actions:
       }
       case 'notes': { const n = core.nodeById(a.id); if (!n || !a.text) return; core.commit(); n.notes = n.notes && n.notes.trim() ? n.notes.trim() + '\n\n' + String(a.text) : String(a.text); n.notesAt = new Date().toISOString(); core.afterModelChange(); core.flashNode(n.id); return; }
       case 'lines': (a.hide || []).forEach(k => window.SB.lines.setHidden(k, true)); (a.show || []).forEach(k => window.SB.lines.setHidden(k, false)); return;
-      case 'open': { const what = { handbook: () => handbook(), settings: 'settings', projects: 'projects', search: 'search', bicep: 'bicep', simulate: 'simulate' }[a.what]; if (typeof what === 'function') what(); else if (what) core.runAct(what); return; }
+      case 'open': { const what = { handbook: () => handbook(), settings: 'settings', projects: 'projects', search: 'search', bicep: 'bicep', simulate: 'simulate', azcheck: 'azcheck', templates: 'templates' }[a.what]; if (typeof what === 'function') what(); else if (what) core.runAct(what); return; }
       default: return;
     }
   }

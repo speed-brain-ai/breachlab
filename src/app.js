@@ -1360,16 +1360,18 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
     card.innerHTML = `<h2>Settings</h2><div class="muted" style="margin-bottom:14px">The API key is encrypted with Windows (DPAPI via Electron safeStorage) and only used by the app's main process.</div>
       <div class="field"><label>AI provider</label><select id="s-provider"><option value="anthropic">Anthropic (Claude)</option><option value="openai">OpenAI</option><option value="azure">Azure OpenAI / Foundry</option></select></div>
       <div class="field"><label>Model (optional)</label><input id="s-model" type="text" placeholder="default: claude-sonnet-5-5 / gpt-4o" value="${esc(s.model || '')}"></div>
-      <div class="field"><label>API key ${s.hasKey ? '<span style="color:#2ad8ca">(stored)</span>' : ''}</label><input id="s-key" type="password" placeholder="${s.hasKey ? 'leave empty to keep the stored key' : 'paste your key'}"></div>
       <div id="s-azure">
+        <div class="field"><label>Sign-in</label><select id="s-azauth"><option value="entra">Entra ID with your Azure CLI sign-in (no key stored)</option><option value="key">API key</option></select></div>
         <div class="field"><label>Azure endpoint</label><input id="s-endpoint" type="text" placeholder="https://<resource>.openai.azure.com" value="${esc(s.azureEndpoint || '')}"></div>
         <div class="field"><label>Deployment name</label><input id="s-deploy" type="text" value="${esc(s.azureDeployment || '')}"></div>
         <div class="field"><label>API version</label><input id="s-apiver" type="text" value="${esc(s.azureApiVersion || '2024-10-21')}"></div>
+        <div class="muted" style="margin:-2px 0 10px">Already have a model deployed in your subscription? Pick it with <button class="linkbtn" id="s-azcheck2">Check Azure connection…</button></div>
       </div>
+      <div class="field" id="s-keyfield"><label>API key ${s.hasApiKey ? '<span style="color:#2ad8ca">(stored)</span>' : ''}</label><input id="s-key" type="password" placeholder="${s.hasApiKey ? 'leave empty to keep the stored key' : 'paste your key'}"></div>
       <div class="section-title">GitHub (online repositories)</div>
       <div class="grid2"><div class="field"><label>Owner / organisation</label><input id="s-ghowner" type="text" placeholder="e.g. speed-brain-ai" value="${esc(s.githubOwner || '')}"></div>
       <div class="field"><label>Personal access token ${s.hasGithubToken ? '<span style="color:#2ad8ca">(stored)</span>' : ''}</label><input id="s-ghtoken" type="password" placeholder="${s.hasGithubToken ? 'leave empty to keep' : 'fine-grained token: repo create + contents'}"></div></div>
-      <div class="section-title">Azure CLI deployment defaults</div>
+      <div class="section-title">Azure CLI deployment defaults <span class="spacer"></span><button class="linkbtn" id="s-azcheck">Check Azure connection…</button></div>
       <div class="grid2"><div class="field"><label>Subscription ID (optional)</label><input id="s-azsub" type="text" value="${esc(s.azSubscription || '')}"></div>
       <div class="field"><label>Resource group</label><input id="s-azrg" type="text" value="${esc(s.azResourceGroup || 'rg-sbsim-demo')}"></div>
       <div class="field"><label>Location</label><input id="s-azloc" type="text" value="${esc(s.azLocation || 'germanywestcentral')}"></div>
@@ -1386,11 +1388,13 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
       <div class="section-title">Icons</div>
       <div class="muted" style="margin-bottom:8px">Optional: download Microsoft's official Azure architecture icons (SVG) and choose the folder. Matching icons replace the built-in glyphs.</div>
       <div class="row"><button id="s-icons">Choose icon pack folder…</button><span class="muted" style="align-self:center">${esc(s.iconFolder || 'none')}</span></div>
-      <div class="actions">${s.hasKey ? '<button id="s-clear" class="danger">Remove key</button>' : ''}<button id="s-test">Test connection</button><button id="s-cancel">Cancel</button><button id="s-save" class="primary">Save</button></div>`;
+      <div class="actions">${s.hasApiKey ? '<button id="s-clear" class="danger">Remove key</button>' : ''}<button id="s-test">Test connection</button><button id="s-cancel">Cancel</button><button id="s-save" class="primary">Save</button></div>`;
     $('#s-provider').value = s.provider || 'anthropic';
-    const toggleAz = () => { $('#s-azure').style.display = $('#s-provider').value === 'azure' ? '' : 'none'; };
-    toggleAz(); $('#s-provider').addEventListener('change', toggleAz);
-    const collect = () => { const p = { provider: $('#s-provider').value, model: $('#s-model').value.trim(), azureEndpoint: $('#s-endpoint').value.trim(), azureDeployment: $('#s-deploy').value.trim(), azureApiVersion: $('#s-apiver').value.trim(), githubOwner: $('#s-ghowner').value.trim(), azSubscription: $('#s-azsub').value.trim(), azResourceGroup: $('#s-azrg').value.trim(), azLocation: $('#s-azloc').value.trim(), azStack: $('#s-azstack').value.trim() }; const k = $('#s-key').value.trim(); if (k) p.apiKey = k; const g = $('#s-ghtoken').value.trim(); if (g) p.githubToken = g; return p; };
+    $('#s-azauth').value = s.azureAuth === 'entra' ? 'entra' : 'key';
+    const toggleAz = () => { const az = $('#s-provider').value === 'azure'; $('#s-azure').style.display = az ? '' : 'none'; $('#s-keyfield').style.display = az && $('#s-azauth').value === 'entra' ? 'none' : ''; };
+    toggleAz(); $('#s-provider').addEventListener('change', toggleAz); $('#s-azauth').addEventListener('change', toggleAz);
+    ['#s-azcheck', '#s-azcheck2'].forEach(id => { $(id).onclick = () => { closeModal(); runAct('azcheck'); }; });
+    const collect = () => { const p = { provider: $('#s-provider').value, model: $('#s-model').value.trim(), azureEndpoint: $('#s-endpoint').value.trim(), azureDeployment: $('#s-deploy').value.trim(), azureApiVersion: $('#s-apiver').value.trim(), azureAuth: $('#s-azauth').value, githubOwner: $('#s-ghowner').value.trim(), azSubscription: $('#s-azsub').value.trim(), azResourceGroup: $('#s-azrg').value.trim(), azLocation: $('#s-azloc').value.trim(), azStack: $('#s-azstack').value.trim() }; const k = $('#s-key').value.trim(); if (k) p.apiKey = k; const g = $('#s-ghtoken').value.trim(); if (g) p.githubToken = g; return p; };
     const zv = () => { $('#s-zoomv').textContent = $('#s-zoom').value + ' %'; };
     $('#s-zoom').addEventListener('input', zv);
     $('#s-zoom').addEventListener('change', async () => { const f = await window.SB.host.uiZoom(Number($('#s-zoom').value) / 100); $('#s-zoom').value = Math.round(f * 100); zv(); });

@@ -73,7 +73,7 @@ The Agent is a chat assistant (button **Agent** in the top bar, `Ctrl+J`). It
 - explains Azure services and your architecture,
 - works out a use case with you and builds it step by step on the map (each step is shown and can be undone with `Ctrl+Z`),
 - writes the arc42 content (goals, constraints, stakeholders, decisions) and technical notes for components.
-It needs an API key (Settings → AI). Without a key it still answers from the handbook. With **Semantic search** (Settings → Search) the handbook is searched with the multilingual BGE-M3 model, so questions in German or English find the right sections.
+It needs an AI provider (Settings → AI): an API key for Anthropic or OpenAI, or a model deployment in your own Azure subscription (Azure OpenAI with your Entra ID sign-in, no key; see **Azure connection check**). Without one it still answers from the handbook. With **Semantic search** (Settings → Search) the handbook is searched with the multilingual BGE-M3 model, so questions in German or English find the right sections.
 Changes proposed by the Agent are listed as a plan; press **Apply step by step** to let it build them on the map, or **Auto-apply** to skip the confirmation.
 
 ## AI validate
@@ -113,7 +113,20 @@ Deployment uses **deployment stacks**, so a whole solution can be created, destr
 - preview: `az deployment group what-if`
 - deploy: `az stack group create … --action-on-unmanage deleteAll`
 - destroy: `az stack group delete … --action-on-unmanage deleteAll`
-**Simulate deploy / destroy / rebuild** shows a timeline without Azure. **Run with Azure CLI** really deploys: it needs the Azure CLI, `az login` and a subscription, resource group and location in Settings. Deploy and destroy ask for confirmation. Real deployments cost money: firewalls, gateways and API Management run per hour. Check SKUs and model versions before production use.
+**Simulate deploy / destroy / rebuild** shows a timeline without Azure. **Run with Azure CLI** really deploys: it needs the Azure CLI, `az login` and a subscription, resource group and location in Settings. Run **Deploy → Check Azure connection…** first. Deploy and destroy ask for confirmation. Real deployments cost money: firewalls, gateways and API Management run per hour. Check SKUs and model versions before production use.
+
+## Azure connection check
+**Deploy → Check Azure connection…** (also in Settings) checks with you whether this PC can deploy to your Azure subscription. It only asks the Azure CLI read-only questions; nothing in Azure is created or changed unless you press a button that says so and confirm it. Each step explains what it checks and shows the exact `az` command, so you learn the CLI on the way.
+1. **Azure CLI installed** (`az version`). If it is missing: install it from Microsoft, restart BreachLab.
+2. **Signed in** (`az account show`, `az login`). **Sign in…** opens the Microsoft sign-in in your browser.
+3. **Subscription** (`az account list`). Pick the subscription BreachLab should use; it is saved in Settings. The CLI's own default is not changed.
+4. **Your permissions** (`az role assignment list`). Deployments need *Contributor* and the right to assign roles (*User Access Administrator*), or *Owner*, because the templates give managed identities access instead of keys.
+5. **Resource providers** (`az provider list`). Missing providers make deployments fail with *MissingSubscriptionRegistration*. **Register missing…** registers them after you confirm; it is free and takes a few minutes.
+6. **Region and resource group** (`az group show`). Choose an EU region for personal data. An existing group decides the region of the deployment.
+7. **Model quota** (`az cognitiveservices usage list`). Shows free capacity per model and deployment type: *Regional* and *Data Zone* keep processing in the EU, *Global* does not. **Compare EU regions** shows where you have quota.
+8. **GPU quota** (`az vm list-usage`). Only needed for ML training on GPUs. New subscriptions often have 0; request more in the portal.
+9. **Agent on Azure OpenAI** (optional). Pick a model deployment in your subscription for the Agent. With **Entra ID** it uses your az sign-in and no key is stored; you need the role *Cognitive Services OpenAI User* on that account (Owner alone does not allow calling the model). **Test the agent connection** sends a short test message.
+The result line says whether the subscription is ready to deploy and which steps to fix.
 
 ## Repository
 **Project → Repository…** creates a local git repository, a GitHub repository (token in Settings), or both, with arc42, ADRs, technical descriptions, KPIs, use cases, mind map, PNG, optional PowerPoint, Bicep, scripts and a GitHub Actions workflow with OIDC. Running it again commits only what changed.
@@ -122,9 +135,9 @@ Deployment uses **deployment stacks**, so a whole solution can be created, destr
 **Export**: PowerPoint deck in speedbrain style (goals, use cases, KPIs, stakeholders, context, architecture, decisions, security, simulations, deployment, next steps), mind map (viewer, PNG, SVG, FreeMind, markmap), infographic (SVG, PNG) and a PNG of the map.
 
 ## Settings
-- **AI**: provider (Anthropic, OpenAI, Azure OpenAI), model and API key. The key is encrypted with Windows DPAPI and never written to project files.
+- **AI**: provider (Anthropic, OpenAI, Azure OpenAI), model and API key. The key is encrypted with Windows DPAPI and never written to project files. For Azure OpenAI choose **Entra ID** to use your Azure CLI sign-in instead of a key.
 - **GitHub**: owner and token for repositories.
-- **Azure CLI**: subscription, resource group, location and stack name for real deployments.
+- **Azure CLI**: subscription, resource group, location and stack name for real deployments; **Check Azure connection…** fills them in for you.
 - **Display**: UI zoom (also `Ctrl` + mouse wheel, `Ctrl +` / `Ctrl −` / `Ctrl 0`). Drag the panel edges to make them wider.
 - **Notes**: export notes to the repository.
 - **Search**: semantic search with BGE-M3.

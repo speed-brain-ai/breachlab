@@ -1,7 +1,7 @@
 {
   "_help": "Release info. Edit name, version and contact here. 'npm start' and 'npm run dist' apply it to package.json automatically ('npm run release' does it on its own). Version format: MAJOR.MINOR.PATCH, e.g. 2.1.0 or 2.1.0-beta.1.",
   "productName": "BreachLab",
-  "version": "2.3.1",
+  "version": "2.4.0",
   "releaseDate": "2026-12-13",
   "channel": "stable",
   "author": "John Loschnig",
@@ -10,9 +10,9 @@
   "repository": "https://github.com/speed-brain-ai/breachlab",
   "license": "",
   "releaseNotes": [
-    "Tabs: every project and every template opens in its own closable tab; templates never change an open project",
-    "Templates menu (Ctrl+T) replaces the scenario list; Save as project turns a changed template into a project",
-    "Each tab keeps its map, undo history, zoom and agent chat; open tabs come back after a restart",
-    "Agent: chat assistant with handbook RAG (BGE-M3) that builds use cases step by step on the map"
+    "Azure connection check (Deploy menu): Azure CLI, sign-in, subscription, permissions, resource providers, EU region, model and GPU quota, each step with explanation and the az command",
+    "Agent on Azure OpenAI in your own subscription, with Entra ID sign-in (no key) or the account key",
+    "Tabs: every project and every template opens in its own closable tab; Templates menu (Ctrl+T); Save as project",
+    "Agent with handbook RAG (BGE-M3) that builds use cases step by step on the map"
   ]
 }

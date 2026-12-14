@@ -38,6 +38,8 @@
     </div>
     <div class="dd"><button data-menu="deploy">Deploy ▾</button>
       <div class="menu" id="menu-deploy">
+        <button data-act="azcheck">Check Azure connection…<small>CLI, sign-in, subscription, permissions, quota</small></button>
+        <hr>
         <button data-act="bicep">Bicep and scripts<small>generated from the map</small></button>
         <button data-act="deploy-sim">Deploy (simulated)</button>
         <button data-act="destroy-sim">Destroy (simulated)</button>
@@ -185,6 +187,7 @@
 <script src="usecases.js"></script>
 <script src="manual/handbook.js"></script>
 <script src="agent.js"></script>
+<script src="azurecheck.js"></script>
 <script src="tabs.js"></script>
 <script src="boot.js"></script>
 </body>

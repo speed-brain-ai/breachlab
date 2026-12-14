@@ -492,3 +492,33 @@ table.uc-steps input { width: 100%; box-sizing: border-box; }
 .tpl-banner button { margin-left: auto; }
 body.present #tabbar { display: none; }
 body.present #main { top: 56px; }
+
+/* ---------- Azure connection check ---------- */
+.azc { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; min-height: 420px; }
+.azc-steps { display: flex; flex-direction: column; gap: 3px; border-right: 1px solid var(--border); padding-right: 12px; }
+.azc-step { display: flex; align-items: flex-start; gap: 10px; text-align: left; border: 1px solid transparent; background: transparent; padding: 8px 9px; border-radius: var(--r); }
+.azc-step span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.azc-step small { color: var(--mutedfg); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 230px; }
+.azc-step:hover { background: var(--muted); }
+.azc-step.on { background: var(--muted); border-color: var(--border2); }
+.azc-step .azc-dot { margin-top: 5px; }
+.azc-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--border2); flex: 0 0 auto; vertical-align: baseline; }
+.azc-dot.ok { background: var(--primary); }
+.azc-dot.warn { background: #f2b84b; }
+.azc-dot.fail { background: #ff6b5f; }
+.azc-dot.info { background: var(--note); }
+.azc-dot.run { background: transparent; border: 2px solid var(--primary); border-right-color: transparent; animation: azcspin .8s linear infinite; width: 8px; height: 8px; }
+@keyframes azcspin { to { transform: rotate(360deg); } }
+.azc-detail { min-width: 0; overflow: auto; max-height: 62vh; padding-right: 4px; }
+.azc-detail h3 { margin: 2px 0 8px; font-size: 17px; display: flex; align-items: center; gap: 8px; }
+.azc-learn { border-left: 3px solid var(--note); background: rgba(127,163,230,.07); padding: 8px 11px; border-radius: 0 var(--r) var(--r) 0; line-height: 1.5; margin-bottom: 12px; font-size: 12.5px; }
+.azc-result p { line-height: 1.5; }
+.azc-result table.t { margin: 6px 0 10px; }
+.azc-warn { color: #f2b84b; }
+.azc-cmd { display: flex; gap: 10px; align-items: baseline; margin: 12px 0 8px; font-size: 12px; }
+.azc-cmd span { color: var(--mutedfg); text-transform: uppercase; letter-spacing: .06em; font-size: 10.5px; }
+.azc-cmd code { font: 12px/1.5 "Cascadia Code", Consolas, monospace; color: #b8c7d9; background: #08090a; border: 1px solid var(--border); border-radius: 4px; padding: 3px 7px; user-select: text; word-break: break-all; }
+.azc-summary { margin-top: 12px; padding: 10px 12px; border-radius: var(--r); border: 1px solid var(--border2); line-height: 1.5; }
+.azc-summary.ok { border-color: var(--primary); background: rgba(42,216,202,.07); }
+.azc-summary.warn { border-color: #f2b84b; background: rgba(242,184,75,.07); }
+.azc-summary.fail { border-color: #ff6b5f; background: rgba(255,107,95,.07); }

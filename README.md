@@ -88,6 +88,11 @@ Blueprints (score 100): secure AI landing zone, GPU training platform, hybrid RA
 Challenges (something is forgotten): no firewall, public storage, no MFA, non-EU region, no logging. *Simulate* shows the request path, then animates every realistic attack, breach and exfiltration.
 Both open from **Templates** in a new tab and never change an open project.
 
+## Azure connection check (Deploy menu)
+
+*Deploy → Check Azure connection…* checks, step by step, whether this PC can deploy to your subscription: Azure CLI, sign-in (`az login` in the browser), subscription, your role assignments, resource providers (register missing ones after confirming), EU region and resource group, model quota per deployment type (with a comparison of EU regions) and GPU quota. Every step explains what it checks and shows the `az` command it runs. Checks are read-only.
+Optionally the agent can use a model deployment in your own subscription: Azure OpenAI with your Entra ID sign-in (no key stored; needs the *Cognitive Services OpenAI User* role) or with the account key read once by the CLI and stored encrypted.
+
 ## Customer-order simulations (Simulate menu)
 
 | Order | What runs | Charts |

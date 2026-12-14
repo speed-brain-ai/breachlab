@@ -77,7 +77,7 @@ function buildMenu() {
     { label: 'File', submenu: [item('New project…', 'new'), item('Projects…', 'projects'), item('Templates…', 'templates', 'Ctrl+T'), item('Import project file…', 'open', 'Ctrl+O'), item('Save project', 'save', 'Ctrl+S'), item('Save project as file…', 'save-file'), { type: 'separator' }, item('Close tab', 'tab-close', 'Ctrl+W'), { type: 'separator' }, item('Repository (local / GitHub)…', 'repo'), { label: 'Export', submenu: [item('PowerPoint presentation', 'export-pptx'), item('Mindmap', 'mindmap'), item('Infographic', 'infographic'), item('Map as PNG', 'export')] }, { type: 'separator' }, item('Settings…', 'settings'), { type: 'separator' }, { role: 'quit' }] },
     { label: 'View', submenu: [item('Architecture level (arc42)', 'level:architecture'), item('Logical level (map)', 'level:logical'), item('Technical level', 'level:technical'), { type: 'separator' }, item('Topology', 'view:topology'), item('Layered bottom-up', 'view:layered', 'L'), item('Level map on/off', 'levelmap', 'M'), item('Fit to screen', 'fit', 'F'), { type: 'separator' }, { label: 'Zoom in (UI)', accelerator: 'CmdOrCtrl+=', click: () => zoomOp('in') }, { label: 'Zoom out (UI)', accelerator: 'CmdOrCtrl+-', click: () => zoomOp('out') }, { label: 'Actual size (UI)', accelerator: 'CmdOrCtrl+0', click: () => zoomOp('reset') }, { type: 'separator' }, item('Search everything…', 'search', 'Ctrl+K'), { type: 'separator' }, item('Next tab', 'tab-next', 'Ctrl+Tab'), item('Previous tab', 'tab-prev', 'Ctrl+Shift+Tab'), { type: 'separator' }, { role: 'togglefullscreen' }, { role: 'toggleDevTools', label: 'Developer tools' }] },
     { label: 'Simulate', submenu: [item('Security simulation', 'simulate'), item('Chaos: human error', 'chaos'), { type: 'separator' }, item('Order: GPU training instance', 'order-gpu'), item('Order: chatbot with company data', 'order-chatbot'), item('Order: ML training + quality gates', 'order-ml'), { type: 'separator' }, item('Build-up presentation', 'buildup')] },
-    { label: 'Deploy', submenu: [item('Bicep and scripts', 'bicep'), item('Deploy (simulated)', 'deploy-sim'), item('Destroy (simulated)', 'destroy-sim'), item('Destroy + rebuild (simulated)', 'rebuild-sim'), { type: 'separator' }, item('Run with Azure CLI…', 'az-run')] },
+    { label: 'Deploy', submenu: [item('Check Azure connection…', 'azcheck'), { type: 'separator' }, item('Bicep and scripts', 'bicep'), item('Deploy (simulated)', 'deploy-sim'), item('Destroy (simulated)', 'destroy-sim'), item('Destroy + rebuild (simulated)', 'rebuild-sim'), { type: 'separator' }, item('Run with Azure CLI…', 'az-run')] },
     { label: 'AI', submenu: [item('Validate and judge the simulation', 'aivalidate'), item('AI consultant', 'advisor')] },
     { label: 'Help', submenu: [item('Handbook', 'handbook', 'F1'), item('Agent (chat)', 'agent', 'Ctrl+J'), { type: 'separator' }, item(`About ${RELEASE.productName}`, 'about'), ...(RELEASE.website ? [{ label: RELEASE.website.replace(/^https:\/\/(www\.)?/, '').replace(/\/$/, ''), click: () => shell.openExternal(RELEASE.website) }] : [])] }
   ];
@@ -93,7 +93,9 @@ ipcMain.handle('settings:get', () => {
   return {
     provider: s.provider || 'anthropic', model: s.model || '',
     azureEndpoint: s.azureEndpoint || '', azureDeployment: s.azureDeployment || '', azureApiVersion: s.azureApiVersion || '2024-10-21',
-    hasKey: !!s.keyEnc, hasGithubToken: !!s.githubTokenEnc, githubOwner: s.githubOwner || '',
+    azureAuth: s.azureAuth === 'entra' ? 'entra' : 'key',
+    // hasKey: the AI features can call a model (API key stored, or Azure OpenAI with your az login)
+    hasKey: !!s.keyEnc || ((s.provider || 'anthropic') === 'azure' && s.azureAuth === 'entra'), hasApiKey: !!s.keyEnc, hasGithubToken: !!s.githubTokenEnc, githubOwner: s.githubOwner || '',
     azSubscription: s.azSubscription || '', azResourceGroup: s.azResourceGroup || 'rg-sbsim-demo', azLocation: s.azLocation || 'germanywestcentral', azStack: s.azStack || 'stack-sbsim',
     iconFolder: s.iconFolder || '',
     notesToRepo: s.notesToRepo === true, semanticSearch: s.semanticSearch === true, uiZoom: s.uiZoom || 0
@@ -102,7 +104,7 @@ ipcMain.handle('settings:get', () => {
 ipcMain.handle('settings:set', (_e, patch) => {
   const s = readSettings();
   const { apiKey, githubToken, ...rest } = patch || {};
-  const allowed = ['provider', 'model', 'azureEndpoint', 'azureDeployment', 'azureApiVersion', 'githubOwner', 'azSubscription', 'azResourceGroup', 'azLocation', 'azStack'];
+  const allowed = ['provider', 'model', 'azureEndpoint', 'azureDeployment', 'azureApiVersion', 'azureAuth', 'githubOwner', 'azSubscription', 'azResourceGroup', 'azLocation', 'azStack'];
   for (const k of allowed) if (k in rest) s[k] = String(rest[k] || '');
   for (const k of ['notesToRepo', 'semanticSearch']) if (k in rest) s[k] = rest[k] === true;
   if (typeof apiKey === 'string') { if (apiKey === '') delete s.keyEnc; else s.keyEnc = enc(apiKey); }
@@ -471,6 +473,121 @@ ipcMain.handle('az:run', async (_e, { action, files, project }) => {
   return { code };
 });
 
+// ---------- Azure connection check ----------
+// Read-only Azure CLI queries for the check wizard. Every argument is validated; changes to the
+// subscription (registering resource providers) need a confirmation in a native dialog.
+const GUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+const LOCATION = /^[a-z0-9]{3,40}$/;
+const RES_NAME = /^[A-Za-z0-9][A-Za-z0-9._()-]{0,89}$/;
+const NAMESPACE = /^Microsoft\.[A-Za-z]{2,60}$/;
+const azErr = t => String(t || '').split(/\r?\n/).map(l => l.trim()).filter(l => l && !/^WARNING:/i.test(l)).slice(0, 4).join(' ').slice(0, 600);
+async function azJson(args, timeout = 90000, env) {
+  if (!args.every(a => SAFE_ARG.test(a))) throw new Error('Unsafe argument');
+  const r = await run(AZ, [...args, '--output', 'json', '--only-show-errors'], { shell: isWin, timeout, env: Object.assign({}, process.env, env || {}) });
+  const missing = (r.err && r.err.code === 'ENOENT') || /is not recognized|not found|No such file/i.test(r.stderr) && /az(\.cmd)?/i.test(r.stderr);
+  if (!r.ok) return { ok: false, error: r.err && r.err.killed ? 'The Azure CLI did not answer in time.' : azErr(r.stderr) || (r.err && r.err.message) || 'Azure CLI failed', missing: !!missing };
+  try { return { ok: true, data: JSON.parse(r.stdout || 'null') }; } catch { return { ok: false, error: 'Unexpected output from the Azure CLI.' }; }
+}
+const subArg = sub => { if (!GUID.test(String(sub || ''))) throw new Error('Choose a subscription first.'); return ['--subscription', sub]; };
+ipcMain.handle('azx:run', async (_e, a) => {
+  try { return await azxStep(a || {}); } catch (err) { return { ok: false, error: err.message }; }
+});
+async function azxStep(a) {
+  switch (a.step) {
+    case 'version': {
+      const r = await azJson(['version']);
+      return r.ok ? { ok: true, version: r.data && r.data['azure-cli'] } : r;
+    }
+    case 'account': {
+      const r = await azJson(['account', 'show']);
+      if (!r.ok) return Object.assign(r, { signedOut: /az login|Please run|login/i.test(r.error || '') });
+      const d = r.data || {};
+      return { ok: true, user: d.user && d.user.name, userType: d.user && d.user.type, tenantId: d.tenantId, tenantName: d.tenantDisplayName || '', subscriptionId: d.id, subscriptionName: d.name };
+    }
+    case 'login': {
+      // opens the browser for the sign-in; the new interactive subscription picker is switched off because there is no terminal
+      const r = await azJson(['login'], 300000, { AZURE_CORE_LOGIN_EXPERIENCE_V2: 'off' });
+      return r.ok ? { ok: true, count: Array.isArray(r.data) ? r.data.length : 0 } : r;
+    }
+    case 'subscriptions': {
+      const r = await azJson(['account', 'list', '--all']);
+      if (!r.ok) return r;
+      return { ok: true, list: (r.data || []).map(x => ({ id: x.id, name: x.name, state: x.state, tenantId: x.tenantId, isDefault: !!x.isDefault, user: x.user && x.user.name })) };
+    }
+    case 'roles': {
+      const sub = subArg(a.sub)[1];
+      const me = await azJson(['ad', 'signed-in-user', 'show']);
+      const who = me.ok && me.data && GUID.test(me.data.id || '') ? me.data.id : null;
+      if (!who) return { ok: false, error: 'Could not read your user object from Entra ID (' + (me.error || 'unknown') + ').' };
+      const r = await azJson(['role', 'assignment', 'list', '--assignee', who, '--scope', '/subscriptions/' + sub, '--include-inherited', '--include-groups']);
+      if (!r.ok) return r;
+      return { ok: true, roles: (r.data || []).map(x => ({ role: x.roleDefinitionName, scope: x.scope })) };
+    }
+    case 'providers': {
+      const r = await azJson(['provider', 'list', ...subArg(a.sub)]);
+      if (!r.ok) return r;
+      return { ok: true, list: (r.data || []).map(x => ({ ns: x.namespace, state: x.registrationState })) };
+    }
+    case 'register': {
+      const list = (Array.isArray(a.namespaces) ? a.namespaces : []).filter(n => NAMESPACE.test(n));
+      if (!list.length) return { ok: false, error: 'Nothing to register.' };
+      const sa = subArg(a.sub);
+      const c = await dialog.showMessageBox(win, { type: 'question', buttons: ['Cancel', 'Register'], defaultId: 1, cancelId: 0, title: 'Register resource providers', message: `Register ${list.length} resource provider${list.length > 1 ? 's' : ''} in your subscription?`, detail: list.join('\n') + '\n\nRegistering is free and only allows the subscription to use these services. It takes a few minutes.' });
+      if (c.response !== 1) return { ok: false, cancelled: true };
+      const out = [];
+      for (const ns of list) { const r = await azJson(['provider', 'register', '--namespace', ns, ...sa]); out.push({ ns, ok: r.ok, error: r.error }); }
+      return { ok: out.every(x => x.ok), results: out };
+    }
+    case 'group': {
+      if (!RES_NAME.test(String(a.rg || ''))) return { ok: false, error: 'Invalid resource group name.' };
+      const r = await azJson(['group', 'show', '--name', a.rg, ...subArg(a.sub)]);
+      if (r.ok) return { ok: true, exists: true, location: r.data && r.data.location };
+      if (/ResourceGroupNotFound|could not be found/i.test(r.error || '')) return { ok: true, exists: false };
+      return r;
+    }
+    case 'aiquota': case 'vmquota': {
+      if (!LOCATION.test(String(a.location || ''))) return { ok: false, error: 'Invalid region.' };
+      const r = await azJson(a.step === 'aiquota' ? ['cognitiveservices', 'usage', 'list', '--location', a.location, ...subArg(a.sub)] : ['vm', 'list-usage', '--location', a.location, ...subArg(a.sub)]);
+      if (!r.ok) return r;
+      return { ok: true, list: (r.data || []).map(x => ({ name: x.name && (x.name.value || x.name), label: x.name && (x.name.localizedValue || x.name.value), used: Number(x.currentValue) || 0, limit: Number(x.limit) || 0, unit: x.unit || '' })) };
+    }
+    case 'aiaccounts': {
+      const r = await azJson(['cognitiveservices', 'account', 'list', ...subArg(a.sub)]);
+      if (!r.ok) return r;
+      return { ok: true, list: (r.data || []).filter(x => ['OpenAI', 'AIServices'].includes(x.kind)).map(x => ({ name: x.name, resourceGroup: x.resourceGroup, location: x.location, kind: x.kind, endpoint: x.properties && x.properties.endpoint, keyless: !!(x.properties && x.properties.disableLocalAuth) })) };
+    }
+    case 'deployments': {
+      if (!RES_NAME.test(String(a.rg || '')) || !RES_NAME.test(String(a.account || ''))) return { ok: false, error: 'Invalid account.' };
+      const r = await azJson(['cognitiveservices', 'account', 'deployment', 'list', '--resource-group', a.rg, '--name', a.account, ...subArg(a.sub)]);
+      if (!r.ok) return r;
+      return { ok: true, list: (r.data || []).map(x => ({ name: x.name, model: x.properties && x.properties.model && x.properties.model.name, version: x.properties && x.properties.model && x.properties.model.version, sku: x.sku && x.sku.name, capacity: x.sku && x.sku.capacity })) };
+    }
+    case 'fetchkey': {
+      // the key goes straight into the encrypted settings; it is never sent to the window
+      if (!RES_NAME.test(String(a.rg || '')) || !RES_NAME.test(String(a.account || ''))) return { ok: false, error: 'Invalid account.' };
+      const r = await azJson(['cognitiveservices', 'account', 'keys', 'list', '--resource-group', a.rg, '--name', a.account, ...subArg(a.sub)]);
+      if (!r.ok) return r;
+      const key = r.data && (r.data.key1 || r.data.key2);
+      if (!key) return { ok: false, error: 'The account returned no key (keys may be disabled: use Entra ID).' };
+      const s = readSettings(); s.keyEnc = enc(key); writeSettings(s);
+      return { ok: true };
+    }
+    default: return { ok: false, error: 'Unknown step' };
+  }
+}
+
+// Entra ID token for Azure OpenAI from the Azure CLI sign-in (no API key needed)
+let aadToken = null;
+async function azureToken() {
+  if (aadToken && aadToken.exp - Date.now() > 120000) return aadToken.token;
+  const s = readSettings();
+  const r = await azJson(['account', 'get-access-token', '--resource', 'https://cognitiveservices.azure.com', ...(GUID.test(s.azSubscription || '') ? ['--subscription', s.azSubscription] : [])], 60000);
+  if (!r.ok || !r.data || !r.data.accessToken) throw new Error('Could not get an Entra ID token from the Azure CLI (' + (r.error || 'no token') + '). Run the Azure connection check and sign in.');
+  const exp = r.data.expires_on ? Number(r.data.expires_on) * 1000 : (Date.parse(r.data.expiresOn) || Date.now() + 30 * 60000);
+  aadToken = { token: r.data.accessToken, exp };
+  return aadToken.token;
+}
+
 // ---------- LLM ----------
 // normalises a chat history: only user/assistant turns, starting with the user, alternating, last one from the user
 function chatMessages(history, user) {
@@ -489,9 +606,10 @@ function chatMessages(history, user) {
 // `messages` (chat history: [{role:'user'|'assistant', content}]) or a single `user` prompt
 ipcMain.handle('llm:chat', async (_e, { system, user, messages: history, maxTokens }) => {
   const s = readSettings();
-  const key = getKey();
-  if (!key) throw new Error('No API key configured. Open Settings and add one.');
   const provider = s.provider || 'anthropic';
+  const entra = provider === 'azure' && s.azureAuth === 'entra';
+  const key = entra ? null : getKey();
+  if (!key && !entra) throw new Error('No API key configured. Open Settings and add one.');
   const max = maxTokens || 4000;
   let res, data;
   if (provider === 'anthropic') {
@@ -511,7 +629,8 @@ ipcMain.handle('llm:chat', async (_e, { system, user, messages: history, maxToke
     if (!s.azureEndpoint || !s.azureDeployment) throw new Error('Azure OpenAI endpoint and deployment are required.');
     const base = s.azureEndpoint.replace(/\/+$/, '');
     const url = `${base}/openai/deployments/${encodeURIComponent(s.azureDeployment)}/chat/completions?api-version=${encodeURIComponent(s.azureApiVersion || '2024-10-21')}`;
-    res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'api-key': key }, body: JSON.stringify({ messages, response_format: { type: 'json_object' } }) });
+    const auth = entra ? { authorization: 'Bearer ' + await azureToken() } : { 'api-key': key };
+    res = await fetch(url, { method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, auth), body: JSON.stringify({ messages, response_format: { type: 'json_object' } }) });
   } else throw new Error('Unknown provider ' + provider);
   data = await res.json();
   if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
