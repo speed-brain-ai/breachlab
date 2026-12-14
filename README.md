@@ -26,7 +26,7 @@ Press `M` (or the layers button) to switch the **level map** on and off. It show
 ## Agent and handbook
 
 * **Agent** (top bar, `Ctrl+J`): chat assistant. It answers questions about the app from the built-in handbook (small RAG: keyword ranking plus BGE-M3 embeddings when semantic search is on) and shows which handbook sections it used, explains Azure services and your architecture, works out use cases with you and builds them step by step on the map (as a plan you apply; every step can be undone), and writes arc42 content (goals, constraints, stakeholders, decisions) and technical notes. Right-click a component → **Ask the agent about it**.
-* Needs an API key (Settings → AI); without one it answers from the handbook.
+* Needs an AI provider (Settings → AI): an API key for Anthropic or OpenAI, or a model deployment in your own Azure subscription (Azure OpenAI with your Entra ID sign-in, no key stored; set it up in *Deploy → Check Azure connection…*). Without one it answers from the handbook.
 * **Handbook** (`F1`, Help → Handbook): user manual with search; it is also part of `Ctrl+K`. Source: `src/manual/handbook.md` (turned into `handbook.js` by `npm start` / `npm run dist`).
 
 ## Use cases: what the solution delivers
@@ -110,7 +110,7 @@ For ML you can inject *overfitting, label leakage, class imbalance, drift or lab
   * deploy: `az stack group create … --action-on-unmanage deleteAll`
   * destroy: `az stack group delete … --action-on-unmanage deleteAll`
   * preview: `az deployment group what-if`
-* Simulated deploy / destroy / rebuild with a timeline, or **run with Azure CLI** (requires `az login`). Deploy and destroy ask for confirmation in a native dialog.
+* Simulated deploy / destroy / rebuild with a timeline, or **run with Azure CLI** (requires `az login`). Run *Deploy → Check Azure connection…* first: it checks sign-in, subscription, permissions, resource providers and quota, and fills in the deployment settings. Deploy and destroy ask for confirmation in a native dialog.
 * Review SKUs, model versions and API versions before production use.
 
 ## AI advisor and judge
