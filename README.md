@@ -16,8 +16,8 @@
 | 🎬 **Video** | Two minutes, all features (below) |
 
 <!-- video -->
-<p align="center"><img src="docs/images/breachlab-video-poster.png" alt="BreachLab in two minutes" width="100%"></p>
-<p align="center"><i>The two-minute video follows on YouTube.</i></p>
+<p align="center"><a href="https://www.youtube.com/watch?v=TWJRpbCNwjA"><img src="docs/images/breachlab-video-poster.png" alt="BreachLab in two minutes" width="100%"></a></p>
+<p align="center"><b><a href="https://www.youtube.com/watch?v=TWJRpbCNwjA">▶ Watch BreachLab in two minutes</a></b></p>
 <!-- /video -->
 
 Unzip and start `BreachLab-<version>-portable.exe`; nothing is installed. Check the download with `Get-FileHash .\BreachLab-<version>-win-x64.zip` against `SHA256SUMS.txt`. The exe is not code-signed yet, so Windows SmartScreen asks once ("More info → Run anyway").
