@@ -140,7 +140,7 @@
     focus(id);
     player.uc = uc; player.i = 0; $('#ucPlayer').classList.remove('hidden');
     const g0 = core.els.nodes.get(steps[0].node); if (g0) { g0.classList.add('hop'); setTimeout(() => g0.classList.remove('hop'), 600); }
-    core.banner('info', uc.name, uc.story || '');
+    core.banner('info', uc.name, uc.story || '', { sticky: true });
     caption();
     if (opts && opts.manual) return;
     player.running = true; caption();
@@ -243,7 +243,7 @@
     recording = { id, d, before: JSON.parse(JSON.stringify(d.steps)) };
     S.ucActive = null;
     document.body.classList.add('uc-recording');
-    core.banner('info', 'Pick the steps: click the components in the order of the request', 'Enter = done · Backspace = remove last · Esc = cancel');
+    core.banner('info', 'Pick the steps: click the components in the order of the request', 'Enter = done · Backspace = remove last · Esc = cancel', { sticky: true });
     showRecorded();
   }
   function showRecorded() {

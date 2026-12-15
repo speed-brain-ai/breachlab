@@ -43,20 +43,17 @@ Use only these component kinds:
 ${KINDS}
 Use existing ids from the JSON. Keep actions minimal and ordered so connections reference nodes that exist.`;
 
-  function extractJson(text) {
-    if (!text) throw new Error('Empty answer from the model');
-    const t = text.replace(/```json|```/g, '');
-    const a = t.indexOf('{'), b = t.lastIndexOf('}');
-    if (a < 0 || b < a) throw new Error('The model did not return JSON');
-    return JSON.parse(t.slice(a, b + 1));
+  // robust JSON from the model: completed, repaired or asked again (src/llmjson.js)
+  async function askJson(system, user, maxTokens, expect) {
+    const a = await window.SB.llmjson.ask({ host: window.host, system, user, maxTokens, expect, proseKey: false });
+    return a.value;
   }
 
   async function validate(model, localFindings) {
     const user = 'Architecture JSON:\n' + JSON.stringify(compactModel(model)) +
       '\n\nFor reference, a simple local rule engine reported: ' + JSON.stringify(localFindings.map(f => ({ severity: f.severity, title: f.title }))) +
       '\nGive your own independent judgement.';
-    const raw = await window.host.llm(VALIDATE_SYSTEM, user, 4000);
-    const r = extractJson(raw);
+    const r = await askJson(VALIDATE_SYSTEM, user, 6000, ['verdict']);
     const ids = new Set(model.nodes.map(n => n.id));
     r.findings = (r.findings || []).map((f, i) => ({
       id: 'A' + (i + 1), source: 'ai', rule: 'AI',
@@ -80,8 +77,7 @@ Use existing ids from the JSON. Keep actions minimal and ordered so connections 
 
   async function command(model, text) {
     const user = 'Current architecture JSON:\n' + JSON.stringify(compactModel(model)) + '\n\nRequested change:\n' + text;
-    const raw = await window.host.llm(COMMAND_SYSTEM, user, 3000);
-    const r = extractJson(raw);
+    const r = await askJson(COMMAND_SYSTEM, user, 4000, ['actions']);
     r.actions = Array.isArray(r.actions) ? r.actions : [];
     return r;
   }

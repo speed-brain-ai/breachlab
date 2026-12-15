@@ -2,7 +2,7 @@
 
 Covers the flows that broke before a release: start page without a project, the empty
 new-project wizard, templates through the wizard, security simulation with findings and fixes,
-closing the last tab, German UI. Exit code 1 on any failure.
+closing the last tab, robust reading of model answers, German UI. Exit code 1 on any failure.
 
     pip install playwright && python -m playwright install chromium
     python tests/ui_test.py                 # CHROME_PATH=/usr/bin/google-chrome to use an installed Chrome
@@ -94,6 +94,57 @@ async def run(browser, lang):
     check(f'[{lang}] after a restart the start page stays', await E("document.body.classList.contains('no-project')"))
     await pg.click('[data-start-open]'); await pg.wait_for_timeout(1200)
     check(f'[{lang}] a recent project opens', await E("!document.body.classList.contains('no-project') && window.SB.core.S.model.nodes.length > 20"))
+
+    # banners: results hide themselves, progress messages stay, the close button works
+    await E("window.SB.core.banner('ok', 'Banner test', 'short')")
+    shown = await E("!document.querySelector('#banner').classList.contains('hidden')")
+    await pg.wait_for_timeout(7200)
+    gone = await E("document.querySelector('#banner').classList.contains('hidden')")
+    await E("window.SB.core.banner('info', 'Working', 'still running', { sticky: true })")
+    await pg.wait_for_timeout(7200)
+    sticky = await E("!document.querySelector('#banner').classList.contains('hidden')")
+    await pg.click('#banner .b-close')
+    closed = await E("document.querySelector('#banner').classList.contains('hidden')")
+    check(f'[{lang}] result banners hide themselves, progress stays, close works', shown and gone and sticky and closed, [shown, gone, sticky, closed])
+
+    # project folders, notepad and whiteboards belong to the Windows client: the Files tab says so
+    await E("window.SB.core.showTab('files'); document.querySelector('#inspector [data-tab=files]').click()"); await pg.wait_for_timeout(300)
+    ft = await E("document.querySelector('#tab-files').innerText")
+    check(f'[{lang}] Files tab explains the project folder', ('Windows client' in ft) or ('Windows-Client' in ft), ft[:120])
+
+    # 7. model answers that are cut off or broken never show raw JSON (src/llmjson.js)
+    await E("""(() => {
+      const cut = '{"reply":"I derived 10 stakeholders. Two questions: 1) How long does it take today?","draft":{"description":"Northstar Services employees spend too much time","goals":["Find the valid procedure in under a minute","Users only see documents they may read"],"constraints":["All data in EU regions","No public internet access: access via VPN/priv';
+      window.__llm = [cut, 'not json {'];
+      const fake = async () => window.__llm.length ? window.__llm.shift() : '{"x":';
+      const orig = window.host.getSettings.bind(window.host);
+      window.host.getSettings = async () => Object.assign(await orig(), { hasKey: true });
+      window.host.llmChat = fake; if (window.SB.host) window.SB.host.llmChat = fake;
+    })()""")
+    await E("window.SB.core.runAct('project-agent')"); await pg.wait_for_timeout(500)
+    await pg.fill('#pa-input', 'Describe the RAG pilot'); await pg.click('#pa-send')
+    for _ in range(40):
+        await pg.wait_for_timeout(250)
+        if not await E("window.SB.projectAgent._cur().busy"):
+            break
+    a = await E("(() => { const log = document.querySelector('#pa-log').innerText, c = window.SB.projectAgent._cur(); return { json: /\\{\\s*\"|\"reply\"|\"draft\"/.test(log), reply: log.includes('I derived 10 stakeholders'), goals: (c.draft.goals || []).length, cons: (c.draft.constraints || []).length }; })()")
+    check(f'[{lang}] cut-off agent answer: reply shown, draft kept, no JSON', not a['json'] and a['reply'] and a['goals'] == 2 and a['cons'] == 2, a)
+    await pg.fill('#pa-input', 'Next'); await pg.click('#pa-send')
+    for _ in range(40):
+        await pg.wait_for_timeout(250)
+        if not await E("window.SB.projectAgent._cur().busy"):
+            break
+    b = await E("({ json: /\"x\"/.test(document.querySelector('#pa-log').innerText), retry: !!document.querySelector('#pa-log [data-retry]') })")
+    check(f'[{lang}] unreadable agent answer: message and retry button, no JSON', not b['json'] and b['retry'], b)
+    await E("window.__llm = ['{\"reply\":\"Second try worked.\",\"draft\":{},\"complete\":40}']")
+    await pg.click('#pa-log [data-retry]')
+    for _ in range(40):
+        await pg.wait_for_timeout(250)
+        if not await E("window.SB.projectAgent._cur().busy"):
+            break
+    c = await E("({ ok: document.querySelector('#pa-log').innerText.includes('Second try worked.'), err: !!document.querySelector('#pa-log .pa-err'), retry: !!document.querySelector('#pa-log [data-retry]') })")
+    check(f'[{lang}] retry replaces the failed answer', c['ok'] and not c['err'] and not c['retry'], c)
+    await E("window.SB.core.closeModal()")
 
     if lang == 'de':
         t = await E("({lang: window.SB.i18n.lang, active: window.SB.i18n.active, sim: document.querySelector('[data-menu=sim]').textContent, proj: document.querySelector('#projectBtn').textContent})")

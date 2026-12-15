@@ -116,6 +116,34 @@ The project agent helps you describe a project in a conversation. It is one of t
 - **Draft language** (English or Deutsch) sets the language of the draft; the agent replies in the language you write in.
 - Without an AI provider it goes through the standard questions (purpose, name, data, goals, KPIs, stakeholders, constraints) and fills the draft from your answers. KPIs written like `Answer time p95: 3 s` get a target and a unit.
 
+## Project folder
+Every project has a folder. BreachLab creates it when the project is created, in `Documents\BreachLab\Projects\<repository name>` (change the place in **Settings → Data → Project folders**). The folder name is the repository name, and the folder is the repository: **Repository…** writes the arc42 documents, Bicep and the rest into it. Projects from older versions get their folder when you open them; if a project already had a local repository, that becomes its folder.
+- `material/`: what you bring in: minutes, PDFs, Word, PowerPoint, Excel, e-mails (.eml, Outlook .msg), images. Drop files from Explorer anywhere on the window, or use **Add files…** in the **Files** tab; they are copied, the originals stay where they are.
+- `notes/`: your Markdown notes. `whiteboards/`: your drawings.
+- The **Files** tab (inspector) shows the folder: filter by name, click to open, right-click or **⋯** for *Ask the AI about this file*, *Show the text the AI reads*, *Open with its program*, *Show in Explorer*, *Rename…* and *Move to recycle bin*. Programs and scripts (.exe, .ps1, .bat …) are never started from BreachLab; they are shown in Explorer.
+- Imported material stays out of Git (`material/` in `.gitignore`) unless you switch on *Include imported material* in the repository dialog. Mind customer documents and e-mails in repositories.
+- You can also choose another existing folder for a project or rename the folder in **Repository…**.
+
+## Notepad
+**File → Project folder → Notepad and whiteboards** (`Ctrl+E`) or a click on a text file opens the notepad over the map; `Esc` or **✕ Map** goes back, the open files stay in their tabs. It is the editor of Visual Studio Code (Monaco):
+- Syntax highlighting for about 90 languages (Markdown, JSON, YAML, Bicep, Terraform, PowerShell, Python, SQL, C#, …), bracket colours, multi-cursor (`Alt`+click), `Ctrl+F` find, `Ctrl+H` replace (with regular expressions), `Ctrl+G` go to line, `Alt+Z` word wrap, minimap.
+- **Compare ▾**: with the saved version, with another file of the project folder or with the clipboard, side by side or inline.
+- **Preview** shows Markdown next to the text (headings, lists, tables, code blocks, task lists).
+- **Find in files** (`Ctrl+Shift+F`): searches every file of the project folder, also inside PDF, Word, PowerPoint, Excel and e-mails; *Replace all* changes the text files.
+- `Ctrl+S` saves, `Ctrl+Shift+S` saves all, `Ctrl+W` closes a document tab. Encoding (UTF-8, UTF-16, Windows-1252) and line endings stay as they were. If a file is changed outside BreachLab, an unchanged document reloads; with your own changes you choose. Unsaved documents are saved when you switch the project.
+
+## Whiteboard
+**New whiteboard** (Files tab, notepad or File menu) opens a white drawing board. Tools: select `V`, move the board `H` (or hold `Space`), pen `P`, box `R`, ellipse `O`, decision `D`, arrow `A`, line `L`, text `T`, sticky note `N`, frame `F` (an area such as a zone or a system), eraser `E`.
+- Drag an **arrow** from one shape to another: it stays attached when you move the shapes. Drag its round end points to attach it elsewhere. Double-click a shape or an arrow to write into it; `Enter` edits the selected shape.
+- Colours, three line widths, *Fill*, dashed lines and arrow heads on both ends apply to new shapes and to the selection. `Ctrl+Z` / `Ctrl+Y`, `Ctrl+D` duplicate, `Ctrl+C` / `Ctrl+V`, arrow keys nudge, mouse wheel zooms, `Shift+1` fits.
+- The board saves itself: `whiteboards/<name>.board.json`, plus `<name>.svg` and `<name>.png` for documents and Git. **PNG** exports a picture.
+
+## The AI agents and the project folder
+The AI desk, the project agent and the consultant read the project folder with every question: they get the list of files, the parts of the documents that fit the question best and every whiteboard as a description of its shapes, frames and connections ("Users -> RAG API labelled HTTPS"). When you mention a drawing, models that read images also get its picture. Answers name the file they rely on, for example *(material/kickoff-minutes.pdf)*.
+- **Ask the AI about this file** (Files tab, notepad, whiteboard) makes the file the main source for the next questions; for an open document it uses the text in the editor, saved or not.
+- The AI desk can write longer texts into the folder, for example an arc42 chapter, the building blocks of level 2 or the inside of a block on level 3: the plan shows *Write notes/… in the project folder*, and after **Apply** the file opens in the notepad.
+- Scanned PDFs without a text layer cannot be read; the Files tab's *Show the text the AI reads* shows what the agents see.
+
 ## Notes
 Every component can have notes: right-click → **Notes…**, or the **Notes** button in Properties. The editor supports Markdown (bold, italic, headings, lists, code), web links and links to other components (`[[Name]]` or the ◆ button). Components with notes show a blue badge; notes appear on the technical sheet. With **Settings → Notes** switched on, notes are exported to the repository as `docs/notes/*.md`.
 
@@ -145,7 +173,7 @@ Deployment uses **deployment stacks**, so a whole solution can be created, destr
 The result line says whether the subscription is ready to deploy and which steps to fix.
 
 ## Repository
-**Project → Repository…** creates a local git repository, a GitHub repository (token in Settings), or both, with arc42, ADRs, technical descriptions, KPIs, use cases, mind map, PNG, optional PowerPoint, Bicep, scripts and a GitHub Actions workflow with OIDC. Running it again commits only what changed.
+**Project → Repository…** turns the project folder into a local git repository, a GitHub repository (token in Settings), or both, with arc42, ADRs, technical descriptions, KPIs, use cases, mind map, PNG, optional PowerPoint, Bicep, scripts and a GitHub Actions workflow with OIDC, next to your notes and whiteboards. The repository name is the folder name (**Rename…** changes both). Running it again commits only what changed. The project file in the repository carries no local paths.
 
 ## Exports
 **Export**: PowerPoint deck in speedbrain style (goals, use cases, KPIs, stakeholders, context, architecture, decisions, security, simulations, deployment, next steps), mind map (viewer, PNG, SVG, FreeMind, markmap), infographic (SVG, PNG) and a PNG of the map.
@@ -163,10 +191,10 @@ Settings (gear in the top bar or **File → Settings…**) has four sections.
 Name, version and contact data of the app are in `build/release.json`.
 
 ## Web demo and downloads
-The **Windows client** is on GitHub Releases (github.com/speed-brain-ai/breachlab): unzip and start the portable exe, nothing is installed. Hugging Face (huggingface.co/speed-brain-ai/BreachLab) has the model card with the download link. The **web demo** (Hugging Face Space speed-brain-ai/breachlab-demo) runs the same app in the browser with all local simulations, the levels, exports and the offline AI desk. AI models and keys, the Azure CLI, Git and GitHub, icon folders and semantic search need the Windows client; in the demo they open a download dialog. Projects in the web demo are stored in the browser.
+The **Windows client** is on GitHub Releases (github.com/speed-brain-ai/breachlab): unzip and start the portable exe, nothing is installed. Hugging Face (huggingface.co/speed-brain-ai/BreachLab) has the model card with the download link. The **web demo** (Hugging Face Space speed-brain-ai/breachlab-demo) runs the same app in the browser with all local simulations, the levels, exports and the offline AI desk. AI models and keys, project folders with notepad and whiteboards, the Azure CLI, Git and GitHub, icon folders and semantic search need the Windows client; in the demo they open a download dialog. Projects in the web demo are stored in the browser.
 
 ## Keyboard shortcuts
-`Ctrl+T` templates · `Ctrl+W` close tab · `Ctrl+Tab` / `Ctrl+Shift+Tab` next / previous tab · `Ctrl+K` search · `Ctrl+J` AI desk · `F1` handbook · `P` presentation mode · `M` level map · `L` layered view · `F` fit · `O` organize · `Ctrl+A` select all · `Space` + drag pan · arrow keys nudge · `Del` delete · `Ctrl+Z` / `Ctrl+Y` undo / redo · `Ctrl+S` save · `Ctrl+O` import project file · `Ctrl +` / `Ctrl −` / `Ctrl 0` UI zoom · `Esc` stop animation · right-click an icon for its menu.
+`Ctrl+T` templates · `Ctrl+E` notepad and whiteboards · `Ctrl+Shift+F` find in files · `Ctrl+W` close tab · `Ctrl+Tab` / `Ctrl+Shift+Tab` next / previous tab · `Ctrl+K` search · `Ctrl+J` AI desk · `F1` handbook · `P` presentation mode · `M` level map · `L` layered view · `F` fit · `O` organize · `Ctrl+A` select all · `Space` + drag pan · arrow keys nudge · `Del` delete · `Ctrl+Z` / `Ctrl+Y` undo / redo · `Ctrl+S` save · `Ctrl+O` import project file · `Ctrl +` / `Ctrl −` / `Ctrl 0` UI zoom · `Esc` stop animation · right-click an icon for its menu.
 
 ## Azure terms in short
 - **Tenant**: the organisation's Microsoft Entra ID directory; all identities and subscriptions belong to it.

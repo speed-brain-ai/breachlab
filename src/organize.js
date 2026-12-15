@@ -311,9 +311,7 @@ Use the label and the connections for custom or unclear boxes. Answer only with 
     const edges = m.edges.map(e => ({ from: e.from, to: e.to, kind: e.kind || 'traffic', label: e.label || undefined }));
     const lang = W.SB.i18n && W.SB.i18n.lang === 'de' ? 'German' : 'English';
     const user = `Language for "flow": ${lang}.\nComponents:\n${JSON.stringify(comps)}\nConnections:\n${JSON.stringify(edges)}`;
-    const raw = await host.llmChat(SYSTEM, [{ role: 'user', content: user }], 2500);
-    const text = typeof raw === 'string' ? raw : (raw && (raw.text || raw.content)) || '';
-    const j = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
+    const j = (await W.SB.llmjson.ask({ host, system: SYSTEM, messages: [{ role: 'user', content: user }], maxTokens: 4000, expect: ['stages'], proseKey: false })).value;
     return { stages: validStages(m, j.stages || {}), flow: String(j.flow || '').slice(0, 300) };
   }
 

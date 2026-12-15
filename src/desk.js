@@ -103,9 +103,10 @@ Decide which specialist should handle the user's message:
 Also pick a consultant domain: application, hosting, network, data or cost.
 Answer with ONE JSON object only: {"specialist":"guide|project|consultant|judge","domain":"application|hosting|network|data|cost","reason":"one short sentence"}`;
   async function llmRoute(text, c, current) {
-    const raw = await SB.host.llmChat(ROUTER, [{ role: 'user', content: `WHERE THE USER IS: ${JSON.stringify(c)}\nCURRENT SPECIALIST: ${current || 'none'}\nMESSAGE: ${text}` }], 300);
-    const t = String(raw || '').replace(/```json|```/g, '');
-    const j = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
+    const raw = await SB.host.llmChat(ROUTER, [{ role: 'user', content: `WHERE THE USER IS: ${JSON.stringify(c)}\nCURRENT SPECIALIST: ${current || 'none'}\nMESSAGE: ${text}` }], 400);
+    const p = SB.llmjson.parse(raw);
+    if (!p.ok || !p.value || !p.value.specialist) throw new Error('router answer not readable');
+    const j = p.value;
     return { spec: SPECS[j.specialist] ? j.specialist : 'guide', domain: DOMAINS[j.domain] ? j.domain : 'application', reason: String(j.reason || '') };
   }
   // keep the current specialist unless the message clearly belongs to another one

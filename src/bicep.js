@@ -404,7 +404,6 @@
         core.banner('ok', 'Environment destroyed', 'All resources managed by the stack were deleted. Rebuild with one command whenever you need it again.');
         setTimeout(() => { core.els.nodes.forEach(g => g.classList.remove('veiled')); core.els.edges.forEach(g => g.classList.remove('veiled')); }, 4500);
       }
-      setTimeout(() => core.banner(null), 6000);
     } finally { busy = false; }
   }
 

@@ -125,6 +125,9 @@
       </section>
 
       <section data-sec-body="data">
+        <div class="section-title">Project folders</div>
+        <div class="muted" style="margin-bottom:8px;line-height:1.5">Every project has a folder for notes, documents, e-mails and whiteboards; it is also its repository. New projects get a folder here, named after the repository.</div>
+        <div class="row" style="align-items:center"><input id="s-projroot" type="text" readonly value="${esc(s.projectsRoot || '')}" style="flex:1" title="${esc(s.projectsRoot || '')}"><button id="s-projpick">Change…</button><button id="s-projdef" title="Back to Documents\\BreachLab\\Projects">Default</button><button id="s-projopen" title="Open in Explorer">Open</button></div>
         <div class="section-title">Search</div>
         <label class="check"><input id="s-semantic" type="checkbox" ${s.semanticSearch ? 'checked' : ''}> Semantic search with BGE-M3 (multilingual, runs locally; one-time download of about 570 MB)</label>
         <div class="field" style="margin-top:8px"><label>Model source (Hugging Face repository)</label><input id="s-embmodel" type="text" value="${esc(s.embedModel || '')}" placeholder="speed-brain-ai/bge-m3-onnx"></div>
@@ -208,6 +211,16 @@
     window.SB.host.searchStatus().then(semLine).catch(() => {});
     window.SB.host.onSearchState(semLine);
     $('#s-semprep').onclick = async () => { $('#s-semprep').disabled = true; await window.host.setSettings({ embedModel: $('#s-embmodel').value.trim() }); try { semLine(await window.SB.host.searchPrepare()); } catch (e) { semLine({ state: 'error', message: e.message }); } $('#s-semprep').disabled = false; };
+    // projects root (folders.js): chosen in a dialog of the main process
+    if ($('#s-projpick')) {
+      const pf = window.host.pf;
+      if (!pf) { ['#s-projpick', '#s-projdef', '#s-projopen'].forEach(x => { $(x).disabled = true; }); $('#s-projroot').value = 'Windows client only'; }
+      else {
+        $('#s-projpick').onclick = async () => { const r = await pf.setRoot(false); if (r) $('#s-projroot').value = r; };
+        $('#s-projdef').onclick = async () => { $('#s-projroot').value = await pf.setRoot(true); };
+        $('#s-projopen').onclick = () => window.host.openPath($('#s-projroot').value);
+      }
+    }
     $('#s-icons').onclick = async () => { const files = await window.host.pickIconFolder(); if (files) { const n = core.I.applyIconPack(files); toast(`Icon pack loaded: ${n} components matched.`, 'good'); core.rebuildIcons(); core.closeModal(); } };
 
     $('#s-cancel').onclick = () => core.closeModal();

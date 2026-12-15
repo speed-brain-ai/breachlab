@@ -1126,12 +1126,21 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
     const t = document.createElement('div'); t.className = 'toast ' + (kind || ''); t.textContent = msg;
     $('#toasts').appendChild(t); setTimeout(() => { t.style.transition = 'opacity .4s'; t.style.opacity = 0; setTimeout(() => t.remove(), 400); }, 3600);
   }
-  function banner(kind, title, text) {
+  // banners: results hide themselves (longer text stays longer, the mouse over the banner keeps it);
+  // progress messages ({ sticky: true }) stay until the next banner replaces them. ✕ or Esc close any banner.
+  let bannerT = null;
+  function banner(kind, title, text, opts) {
     const b = $('#banner');
+    clearTimeout(bannerT); bannerT = null;
     if (!kind) { b.classList.add('hidden'); return; }
     b.className = 'banner ' + kind;
     const icon = kind === 'breach' ? '⚠' : kind === 'ok' ? '✔' : '◆';
-    b.innerHTML = `<div class="b-title"><span>${icon}</span>${esc(title)}</div>${text ? `<div class="b-text">${esc(text)}</div>` : ''}`;
+    b.innerHTML = `<button class="b-close" title="Close (Esc)" aria-label="Close">✕</button><div class="b-title"><span>${icon}</span>${esc(title)}</div>${text ? `<div class="b-text">${esc(text)}</div>` : ''}`;
+    b.querySelector('.b-close').onclick = () => banner(null);
+    if (opts && opts.sticky) return;
+    const ms = Math.min(16000, 6000 + String(title || '').length * 40 + String(text || '').length * 35);
+    const arm = wait => { bannerT = setTimeout(() => { if (b.matches(':hover')) arm(1500); else banner(null); }, wait); };
+    arm(ms);
   }
   function nodeEl(id) { return els.nodes.get(id); }
   function flashNode(id) { const g = nodeEl(id); if (!g) return; g.classList.remove('flash'); void g.getBBox(); g.classList.add('flash'); setTimeout(() => g.classList.remove('flash'), 950); }
@@ -1256,7 +1265,7 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
     const ucReq = window.SB.usecases && window.SB.usecases.requestPath();
     const req = ucReq ? ucReq.path : EN.requestPath(S.model);
     if (req) {
-      banner('info', ucReq ? 'Use case: ' + ucReq.name : 'Simulating an employee request', ucReq ? 'The request follows the steps of the focused use case…' : 'Prompt travels from the campus to the model…');
+      banner('info', ucReq ? 'Use case: ' + ucReq.name : 'Simulating an employee request', ucReq ? 'The request follows the steps of the focused use case…' : 'Prompt travels from the campus to the model…', { sticky: true });
       await runPath(req, '#38bdf8', tok, 0.9);
       if (tok !== S.token) return;
       const last = nodeEl(req[req.length - 1]); if (last) { last.classList.add('okglow'); setTimeout(() => last.classList.remove('okglow'), 1400); }
@@ -1461,7 +1470,7 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
     const tok = S.token;
     S.busy = true; setButtons();
     const pending = aiLog('bot', '<span class="spinner"></span>AI red team is analysing the architecture…');
-    banner('info', 'AI judge is validating the simulation…', 'The LLM receives the map as JSON and simulates attacks.');
+    banner('info', 'AI judge is validating the simulation…', 'The LLM receives the map as JSON and simulates attacks.', { sticky: true });
     try {
       const local = EN.analyze(S.model);
       S.findings = local.findings;
@@ -1473,7 +1482,7 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
       renderAll(); renderInspector();
       const attacks = r.findings.filter(f => (f.severity === 'critical' || f.severity === 'high') && f.path && f.path.length > 1).slice(0, 3);
       if (r.verdict === 'fail') {
-        banner('breach', 'AI verdict: simulation FAILED', r.summary);
+        banner('breach', 'AI verdict: simulation FAILED', r.summary, { sticky: true });
         await sleep(1600);
         for (const f of attacks) { if (tok !== S.token) return; await playAttack(f, tok); S.busy = true; await sleep(700); L.temp.innerHTML = ''; $$('#fxLayer .ghost').forEach(g => g.remove()); }
         banner('breach', `AI verdict: FAILED · ${r.score}/100`, 'Replay or fix each finding in the Findings tab.');

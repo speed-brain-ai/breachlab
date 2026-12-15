@@ -55,7 +55,7 @@
         <div class="demo-badge">${esc(L('Web demo'))}</div>
         <h2>${esc(L(feature || 'This feature'))}: ${esc(L('in the Windows client'))}</h2>
         <p>${esc(L('The web demo runs every simulation in your browser: maps, attack paths, customer orders, ML quality gates, deployment stacks, exports.'))}</p>
-        <p>${esc(L('AI agents with your own model, the Azure CLI (connection check and real deployments), Git repositories and the local semantic search need the BreachLab client for Windows. It is free (Apache 2.0).'))}</p>
+        <p>${esc(L('AI agents with your own model, project folders with notepad and whiteboards, the Azure CLI (connection check and real deployments), Git repositories and the local semantic search need the BreachLab client for Windows. It is free (Apache 2.0).'))}</p>
         <div class="row demo-actions"><button class="primary" id="demo-dl">⬇ ${esc(L('Download BreachLab for Windows'))}</button>${D.videoUrl ? `<button id="demo-video">▶ ${esc(L('Watch the 2-minute video'))}</button>` : ''}<button id="demo-close">${esc(L('Close'))}</button></div>
       </div>`;
     document.querySelector('#modal').classList.remove('hidden');

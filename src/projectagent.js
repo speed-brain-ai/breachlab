@@ -45,6 +45,10 @@ HOW YOU WORK
 - Reply in the language the user writes in. Write all draft values in ${lang}.
 - When the description is good enough to start, say so and tell the user to press "${sess.mode === 'project' ? 'Apply to project' : 'Use in the form'}".
 
+PROJECT FOLDER
+- The message may contain PROJECT FOLDER material: the user's own minutes, notes, documents, e-mails, slides, spreadsheets and whiteboards (described as shapes and connections; an image may be attached). Treat it as the user's sources: take facts from it instead of asking again, and name the file in brackets, e.g. (material/kickoff-minutes.pdf).
+- A fact from the material is not an assumption. Where files contradict each other or the draft, say so and ask.
+
 OUTPUT
 Answer with ONE JSON object and nothing else:
 {"reply": "text for the user (markdown allowed)",
@@ -101,12 +105,6 @@ ${mets}`;
     if (Array.isArray(draft.stakeholders)) d.stakeholders = draft.stakeholders.filter(s => s && s.name).slice(0, 20).map(s => ({ name: String(s.name).trim(), role: String(s.role || ''), power: clamp(s.power), interest: clamp(s.interest), expectations: String(s.expectations || '') }));
     if (Array.isArray(draft.adrs)) d.adrs = draft.adrs.filter(a => a && a.title).slice(0, 10).map(a => ({ title: String(a.title).trim(), context: String(a.context || ''), decision: String(a.decision || ''), consequences: String(a.consequences || '') }));
     return d;
-  }
-  function parseJson(text) {
-    const t = String(text || '').replace(/```json|```/g, '');
-    const a = t.indexOf('{'), b = t.lastIndexOf('}');
-    if (a < 0 || b < a) throw new Error('no JSON');
-    return JSON.parse(t.slice(a, b + 1));
   }
 
   // ------------------------------------------------------------------ guided questions without an AI provider
@@ -178,7 +176,16 @@ ${mets}`;
     $('#pa-apply').onclick = () => onApply(sess);
     $('#pa-send').onclick = () => send();
     $('#pa-input').addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); send(); } });
-    $('#pa-log').addEventListener('click', ev => { const b = ev.target.closest('[data-sugg]'); if (b) send(b.dataset.sugg); });
+    $('#pa-log').addEventListener('click', ev => {
+      const b = ev.target.closest('[data-sugg]'); if (b) return send(b.dataset.sugg);
+      if (ev.target.closest('[data-retry]') && cur && !cur.busy) {
+        // drop the failed exchange and ask again
+        const m = cur.msgs[cur.msgs.length - 1];
+        if (!m || !m.retry) return;
+        cur.msgs.pop(); if (cur.msgs.length && cur.msgs[cur.msgs.length - 1].role === 'user') cur.msgs.pop();
+        send(m.retry);
+      }
+    });
     $('#pa-draft').addEventListener('change', ev => { const c = ev.target.closest('[data-inc]'); if (c) { sess.include[c.dataset.inc] = c.checked; drawDraft(); } });
     if (!sess.msgs.length) greet(sess, opts);
     drawLog(); drawDraft();
@@ -197,12 +204,14 @@ ${mets}`;
     if (!sess.online && sess.mode === 'project') sess.offlineStep = 0;
     if (cur === sess) drawLog();
   }
+  // never show raw JSON, also not from older sessions
+  const shown = c => { const h = SB.llmjson.humanize(c); return h == null ? L('The AI answer could not be read, even after an automatic repair. Please try again.') : h; };
   function drawLog() {
     const box = $('#pa-log'); if (!box || !cur) return;
     const last = cur.msgs.length - 1;
     box.innerHTML = cur.msgs.map((m, i) => m.role === 'user'
       ? `<div class="ag-msg user">${esc(m.content)}</div>`
-      : `<div class="ag-msg bot${m.error ? ' pa-err' : ''}">${SB.notes.render(m.content)}${m.suggestions && m.suggestions.length && i === last && !cur.busy ? `<div class="ag-sugg">${m.suggestions.map(s => `<button data-sugg="${esc(s)}">${esc(s)}</button>`).join('')}</div>` : ''}</div>`).join('')
+      : `<div class="ag-msg bot${m.error ? ' pa-err' : ''}">${SB.notes.render(shown(m.content))}${m.error && m.retry && i === last && !cur.busy ? `<div class="ag-sugg"><button data-retry="1">${esc(L('Try again'))}</button></div>` : ''}${m.suggestions && m.suggestions.length && i === last && !cur.busy ? `<div class="ag-sugg">${m.suggestions.map(s => `<button data-sugg="${esc(s)}">${esc(s)}</button>`).join('')}</div>` : ''}</div>`).join('')
       + (cur.busy ? '<div class="ag-msg bot ag-typing"><span></span><span></span><span></span></div>' : '');
     box.scrollTop = box.scrollHeight;
     const b = $('#pa-send'); if (b) b.disabled = cur.busy;
@@ -259,16 +268,24 @@ ${mets}`;
     sess.busy = true;
     try {
       const history = sess.msgs.filter(m => !m.local && !m.error).map(m => ({ role: m.role, content: m.role === 'assistant' ? (m.raw || m.content) : m.content }));
-      history[history.length - 1] = { role: 'user', content: context(sess) + '\n\nUSER:\n' + t };
-      const raw = await SB.host.llmChat(system(sess), history, 2600);
-      let j; try { j = parseJson(raw); } catch (e) { j = { reply: String(raw || '') }; }
+      // the project folder: the parts of the user's material that fit the message (files.js)
+      const folder = sess.mode === 'project' && SB.files ? await SB.files.agentContext(t, { budget: 14000 }).catch(() => null) : null;
+      history[history.length - 1] = { role: 'user', content: context(sess) + (folder ? '\n\n' + folder.text : '') + '\n\nUSER:\n' + t };
+      // robust JSON: cut-off answers are completed, broken ones repaired (src/llmjson.js)
+      const a = await SB.llmjson.ask({ system: system(sess), messages: history, maxTokens: 6000, expect: ['reply'], images: folder ? folder.images : null });
+      const j = a.value;
       const d = clean(j.draft);
       Object.assign(sess.draft, d);
-      if (typeof j.complete === 'number') sess.complete = Math.max(0, Math.min(100, Math.round(j.complete)));
-      sess.msgs.push({ role: 'assistant', content: String(j.reply || '…'), raw: JSON.stringify({ reply: j.reply, draft: j.draft || {}, suggestions: j.suggestions || [], complete: j.complete || 0 }), suggestions: (Array.isArray(j.suggestions) ? j.suggestions : []).map(String).slice(0, 3) });
+      const c = Number(j.complete);
+      if (j.complete != null && isFinite(c)) sess.complete = Math.max(0, Math.min(100, Math.round(c)));
+      const reply = SB.llmjson.humanize(String(j.reply || '')) || '…';
+      const note = a.truncated ? '\n\n*' + L('The answer was cut off. I kept the complete parts; ask me to continue if something is missing.') + '*' : '';
+      sess.msgs.push({ role: 'assistant', content: reply + note, raw: JSON.stringify({ reply, draft: j.draft || {}, suggestions: j.suggestions || [], complete: j.complete || 0 }), suggestions: (Array.isArray(j.suggestions) ? j.suggestions : []).map(String).slice(0, 3) });
       Object.keys(d).forEach(f => { if (sess.include[f] === false) return; sess.include[f] = true; });
     } catch (err) {
-      sess.msgs.push({ role: 'assistant', content: 'The AI call failed: ' + (err.message || err) + '\n\nCheck Settings → AI, or try again.', error: true });
+      const unreadable = err && err.name === 'ModelAnswerError';
+      sess.msgs.push({ role: 'assistant', error: true, retry: t,
+        content: unreadable ? L('The AI answer could not be read, even after an automatic repair. Please try again.') : L('The AI call failed: {msg}', { msg: err.message || err }) + '\n\n' + L('Check Settings → AI, or try again.') });
     } finally { sess.busy = false; }
   }
   function offline(sess, answer) {

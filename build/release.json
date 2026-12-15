@@ -1,7 +1,7 @@
 {
   "_help": "Release info. Edit name, version and contact here. 'npm start' and 'npm run dist' apply it to package.json automatically ('npm run release' does it on its own). Version format: MAJOR.MINOR.PATCH, e.g. 2.1.0 or 2.1.0-beta.1.",
   "productName": "BreachLab",
-  "version": "2.7.3",
+  "version": "2.8.0",
   "releaseDate": "2026-12-15",
   "channel": "stable",
   "author": "John Loschnig",
@@ -10,8 +10,13 @@
   "repository": "https://github.com/speed-brain-ai/breachlab",
   "license": "Apache-2.0",
   "releaseNotes": [
-    "Tests on every push and before every release: UI test in English and German, web demo test and Electron smoke test (tests/, .github/workflows/test.yml); a release is only built when they pass",
-    "VirusTotal scan of the portable exe in the release pipeline; the detection count and the report link go into the release notes (secret VT_API_KEY)",
-    "Code signing with Azure Artifact Signing in the release pipeline, switched on by repository variables and secrets (scripts/enable-signing.js); without them the exe stays unsigned and the release notes say so"
+    "Every project has a folder: Documents\\BreachLab\\Projects\\<repository name> is created automatically (changeable in Settings → Data). The folder is also the repository; the repository dialog no longer asks for a parent folder. Existing projects get their folder when they are opened; an existing local repository becomes the folder",
+    "Files tab in the inspector: the project folder as a tree with filter, import by dialog or drag and drop from Explorer (copied into material/), new notes and whiteboards, open, rename, move to the recycle bin; programs and scripts are only shown in Explorer, never started",
+    "Notepad with the editor of Visual Studio Code (Monaco): tabs, syntax highlighting for about 90 languages, find and replace, multi-cursor, go to line, compare with the saved version, another file or the clipboard, Markdown preview, word wrap, minimap, encodings (UTF-8, UTF-16, Windows-1252) and line endings are kept; find and replace in all files of the project folder, also inside PDF, Word, PowerPoint, Excel and e-mails",
+    "Whiteboard: boxes, ellipses, decisions, frames, sticky notes, text, arrows that connect shapes and stay attached, freehand pen, eraser, colours, line widths, undo and redo, zoom and pan; saved automatically as <name>.board.json with SVG and PNG next to it",
+    "The AI agents read the project folder: text, Markdown, code, e-mails (.eml and Outlook .msg), Word, PowerPoint, Excel and PDF, ranked by how well they fit the question, and whiteboards as a description of shapes and connections plus the image for models that read images. Answers name the file they rely on; the AI desk can write arc42, level 2 and level 3 texts as Markdown files into notes/",
+    "Robust reading of AI answers (from 2.7.4): cut-off answers are requested again with a larger budget, broken JSON is repaired, the chat never shows raw JSON",
+    "The repository copy of the project (project.sbproj.json) no longer contains local paths; imported material/ stays out of Git unless switched on in the repository dialog",
+    "Security: Electron 45.7 (Chromium and Node.js of the current, supported line; Electron 33 no longer received security fixes) and electron-builder 26.18 for the build; Node.js 22.12 or newer is needed to build. Result banners (for example the AI verdict) hide themselves again, can be closed with ✕ or Esc and are readable in the light designs"
   ]
 }

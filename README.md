@@ -1,6 +1,7 @@
 <p align="center">
-  <img src="docs/images/breachlab-banner.png" alt="BreachLab" width="100%">
+  <img src="docs/images/breachlab-screenshot.png" alt="BreachLab: a hybrid RAG chatbot on the map, the AI judge's verdict in the AI desk and the findings with Replay attack and Fix it" width="100%">
 </p>
+<p align="center"><sub>The AI judge fails a hybrid RAG design: campus users reach Cosmos DB over ExpressRoute past the app, the AI gateway and the firewall. Every finding can be replayed as an attack or fixed with one click.</sub></p>
 
 # BreachLab
 
@@ -20,7 +21,7 @@
 <p align="center"><b><a href="https://www.youtube.com/watch?v=TWJRpbCNwjA">▶ Watch BreachLab in two minutes</a></b></p>
 <!-- /video -->
 
-Unzip and start `BreachLab-<version>-portable.exe`; nothing is installed. Check the download with `Get-FileHash .\BreachLab-<version>-win-x64.zip` against `SHA256SUMS.txt`. The exe is not code-signed yet, so Windows SmartScreen asks once ("More info → Run anyway").
+Unzip and start `BreachLab-<version>-portable.exe`; nothing is installed. Check the download with `Get-FileHash .\BreachLab-<version>-win-x64.zip` against `SHA256SUMS.txt`. The exe is not code-signed, so on the first start Windows SmartScreen shows "Windows protected your PC": click **More info → Run anyway**, or tick **Unblock** in the zip's properties before unzipping. Prefer not to? [Build it yourself](#run-and-build) from the source.
 
 Every project has three levels, linked by drill-down clicks:
 
@@ -120,8 +121,18 @@ There is no map without a project. Every open project has its own closable tab b
 * **Project agent** (*✦ Describe with the agent…* in the new-project form and in the Project tab, or AI → Project agent…): a conversation with its own system context, specialised on requirements for Azure AI solutions in the EU. It asks about purpose and users, data and sensitivity, goals, measurable KPIs (linked to simulation metrics where they fit), stakeholders, constraints, quality goals, GDPR and the EU AI Act risk class, and fills a draft with open questions. You tick which parts go into the form or the project; nothing changes before. Without an AI provider it walks through the standard questions.
 * **Project search**: the project library searches the content of all projects (customer, goals, KPIs, stakeholders, decisions, use cases, components, notes), accent-insensitive, with the matching text shown.
 * **KPIs are measured**: every simulation writes its metrics into the project, for example security score, GPU lead time, p95 latency, groundedness, cost per 1,000 conversations, macro F1, fairness gap and rebuild time. Each KPI shows *met* / *missed*.
-* **Git repository as the source of truth**: *Project → Create repository* writes arc42, ADRs, technical sheets, KPIs, mind map, PNG, optional PowerPoint, Bicep and scripts, plus a GitHub Actions workflow (OIDC). It can create a local git repo (`git init` + commit), a GitHub repo (personal token in Settings, encrypted with Windows DPAPI), or both. Running it again commits only what changed.
+* **Git repository as the source of truth**: *Project → Create repository* writes arc42, ADRs, technical sheets, KPIs, mind map, PNG, optional PowerPoint, Bicep and scripts, plus a GitHub Actions workflow (OIDC), into the project folder. It can make the folder a local git repo (`git init` + commit), create a GitHub repo (personal token in Settings, encrypted with Windows DPAPI), or both. Running it again commits only what changed. The project file in the repository carries no local paths.
 * **Project library**: every project is saved automatically in `%APPDATA%\speedbrain Cloud Simulator\projects`. **Projects** (top bar) or File → Projects… lists them with **Open** (each in its own tab) and **Delete** (closes its tab); deleted projects move to `projects\.trash` and can be recovered from there. Projects can still be exported and imported as `.sbproj.json` files.
+
+## Project folder, notepad and whiteboard
+
+Every project has a folder, created automatically in `Documents\BreachLab\Projects\<repository name>` (Settings → Data → *Project folders*). The folder name is the repository name and the folder is the repository, so nothing has to be created by hand. Projects from older versions get their folder when they are opened; an existing local repository becomes the folder.
+
+* **Files tab** (inspector): the folder as a tree. Drop files from Explorer anywhere on the window or use *Add files…*: minutes, PDFs, Word, PowerPoint, Excel, e-mails (`.eml`, Outlook `.msg`) are copied into `material/`. Notes live in `notes/`, drawings in `whiteboards/`. Programs and scripts are only shown in Explorer, never started.
+* **Notepad** (`Ctrl+E`, File → Project folder): the editor of Visual Studio Code (Monaco) with tabs, syntax highlighting for about 90 languages, find and replace with regular expressions, multi-cursor, compare (with the saved version, another file or the clipboard), Markdown preview, word wrap and minimap. **Find in files** (`Ctrl+Shift+F`) searches the whole folder, also inside PDF, Word, PowerPoint, Excel and e-mails, and replaces in text files. Encodings and line endings are kept.
+* **Whiteboard**: boxes, ellipses, decisions, frames, sticky notes, text, arrows that stay attached to the shapes they connect, freehand pen and eraser; saved automatically as `<name>.board.json` with an SVG and a PNG next to it.
+* **The AI agents read the folder**: the AI desk, the project agent and the consultant get the file list, the passages that fit the question (ranked across all documents) and every whiteboard as a description of shapes, frames and connections, plus its picture for models that read images. Answers name the file they rely on. The AI desk can write arc42 chapters or level 2 / level 3 descriptions as Markdown into `notes/`.
+* Text extraction runs locally in the main process (pdf.js with `eval` switched off, JSZip for Office files, msgreader for `.msg`, a small MIME parser for `.eml`); results are cached in the data folder. Imported `material/` stays out of Git unless switched on in the repository dialog.
 
 ## A new project starts empty
 
@@ -175,13 +186,15 @@ Settings take an API key for Anthropic, OpenAI or Azure OpenAI, encrypted with W
 ## Run and build
 
 ```
-npm install
-npm start          # development
+git clone https://github.com/speed-brain-ai/breachlab.git     # or --branch v<version> for a release
+cd breachlab
+npm ci
+npm start          # run from the source
 npm run dist       # dist\BreachLab-<version>-portable.exe
 ```
 
-Requires Node.js 20+. Optional tools: git (local repositories) and Azure CLI (real deployments).
-The exe is not code-signed, so Windows SmartScreen shows a warning on first start ("More info → Run anyway").
+Requires Git and Node.js 22.12 or newer (Electron 45 needs it to install). Optional tools: Azure CLI (real deployments).
+A build of your own is not downloaded, so it carries no download mark and Windows SmartScreen does not ask. The downloaded release exe is not code-signed, so SmartScreen shows a warning on its first start ("More info → Run anyway"); the release notes explain it.
 
 ## Release info and license
 
@@ -219,9 +232,10 @@ One-time setup in the GitHub repository (Settings → Secrets and variables → 
 | `AZURE_SIGN_ENDPOINT`, `AZURE_SIGN_ACCOUNT`, `AZURE_SIGN_PROFILE`, `AZURE_SIGN_PUBLISHER` | Variables (optional) | Azure Artifact Signing account endpoint, account, certificate profile, publisher (certificate CN) |
 | `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` | Secrets (optional) | App registration with the role *Artifact Signing Certificate Profile Signer*; without signing settings the exe stays unsigned |
 
-**Tests** (`.github/workflows/test.yml`) run on every push and pull request and before every release: syntax check, UI test in Chromium (English and German), web demo test and Electron smoke test. Locally:
+**Tests** (`.github/workflows/test.yml`) run on every push and pull request and before every release: syntax check, unit tests (reading AI answers and project files), UI test in Chromium (English and German), web demo test and Electron smoke test (including project folder, notepad and whiteboard). Locally:
 
 ```
+node tests/unit_test.js
 pip install playwright && python -m playwright install chromium
 python tests/ui_test.py
 node scripts/build-space.js && python tests/space_test.py
@@ -260,19 +274,19 @@ Links in the demo (download, video, website) come from `web/demo.config.json`. S
 
 ## Keyboard
 
-`Ctrl+T` templates · `Ctrl+W` close tab · `Ctrl+Tab` next tab · `Ctrl+K` search · `Ctrl+J` AI desk · `F1` handbook · `P` presentation mode · `M` level map · `L` layered view · `F` fit · `O` organize · `Ctrl+A` select all · `Space`+drag pan · `Del` delete · `Ctrl+Z / Ctrl+Y` undo/redo · `Ctrl+S` save · `Ctrl+O` import project file · `Ctrl +/−/0` UI zoom · right-click icon menu · `Esc` stop animation.
+`Ctrl+T` templates · `Ctrl+E` notepad and whiteboards · `Ctrl+Shift+F` find in files · `Ctrl+W` close tab · `Ctrl+Tab` next tab · `Ctrl+K` search · `Ctrl+J` AI desk · `F1` handbook · `P` presentation mode · `M` level map · `L` layered view · `F` fit · `O` organize · `Ctrl+A` select all · `Space`+drag pan · `Del` delete · `Ctrl+Z / Ctrl+Y` undo/redo · `Ctrl+S` save · `Ctrl+O` import project file · `Ctrl +/−/0` UI zoom · right-click icon menu · `Esc` stop animation.
 
 ## How to cite
 
 If you use BreachLab in your work, teaching, a publication or a workshop, please cite it. GitHub shows the same data under **Cite this repository** (from `CITATION.cff`).
 
-> Loschnig, J. (2026). *BreachLab* (Version 2.7.3) [Computer software]. speedbrain. https://github.com/speed-brain-ai/breachlab
+> Loschnig, J. (2026). *BreachLab* (Version 2.8.0) [Computer software]. speedbrain. https://github.com/speed-brain-ai/breachlab
 
 ```bibtex
 @software{loschnig_breachlab,
   author    = {Loschnig, John},
   title     = {BreachLab},
-  version   = {2.7.3},
+  version   = {2.8.0},
   year      = {2026},
   publisher = {speedbrain},
   license   = {Apache-2.0},

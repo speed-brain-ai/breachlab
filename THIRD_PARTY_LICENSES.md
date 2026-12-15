@@ -1,6 +1,6 @@
 # Third-party licenses
 
-npm packages that ship inside BreachLab 2.7.3, generated from package-lock.json by `node scripts/third-party.js`. Their license texts are in the packages themselves (node_modules/<package>/LICENSE). Fonts, the BGE-M3 model and other components are listed in NOTICE.
+npm packages that ship inside BreachLab 2.8.0, generated from package-lock.json by `node scripts/third-party.js`. Their license texts are in the packages themselves (node_modules/<package>/LICENSE). Fonts, the BGE-M3 model and other components are listed in NOTICE.
 
 | Package | Version | License | Source |
 | --- | --- | --- | --- |
@@ -8,6 +8,8 @@ npm packages that ship inside BreachLab 2.7.3, generated from package-lock.json 
 | @huggingface/jinja | 0.5.13 | MIT | https://www.npmjs.com/package/@huggingface/jinja/v/0.5.13 |
 | @huggingface/tokenizers | 0.2.0 | Apache-2.0 | https://www.npmjs.com/package/@huggingface/tokenizers/v/0.2.0 |
 | @huggingface/transformers | 4.3.2 | Apache-2.0 | https://www.npmjs.com/package/@huggingface/transformers/v/4.3.2 |
+| @kenjiuno/decompressrtf | 0.1.4 | BSD-2-Clause | https://www.npmjs.com/package/@kenjiuno/decompressrtf/v/0.1.4 |
+| @kenjiuno/msgreader | 1.29.0 | Apache-2.0 | https://www.npmjs.com/package/@kenjiuno/msgreader/v/1.29.0 |
 | @protobufjs/aspromise | 1.1.2 | BSD-3-Clause | https://www.npmjs.com/package/@protobufjs/aspromise/v/1.1.2 |
 | @protobufjs/base64 | 1.1.2 | BSD-3-Clause | https://www.npmjs.com/package/@protobufjs/base64/v/1.1.2 |
 | @protobufjs/codegen | 2.0.5 | BSD-3-Clause | https://www.npmjs.com/package/@protobufjs/codegen/v/2.0.5 |
@@ -17,7 +19,9 @@ npm packages that ship inside BreachLab 2.7.3, generated from package-lock.json 
 | @protobufjs/path | 1.1.2 | BSD-3-Clause | https://www.npmjs.com/package/@protobufjs/path/v/1.1.2 |
 | @protobufjs/pool | 1.1.0 | BSD-3-Clause | https://www.npmjs.com/package/@protobufjs/pool/v/1.1.0 |
 | @protobufjs/utf8 | 1.1.2 | BSD-3-Clause | https://www.npmjs.com/package/@protobufjs/utf8/v/1.1.2 |
-| @types/node | 20.19.43 | MIT | https://www.npmjs.com/package/@types/node/v/20.19.43 |
+| @types/node | 24.19.5 | MIT | https://www.npmjs.com/package/@types/node/v/24.19.5 |
+| @types/trusted-types | 2.0.7 | MIT | https://www.npmjs.com/package/@types/trusted-types/v/2.0.7 |
+| @vscode/diff | 0.0.2-145 | MIT | https://www.npmjs.com/package/@vscode/diff/v/0.0.2-145 |
 | adm-zip | 0.6.1 | MIT | https://www.npmjs.com/package/adm-zip/v/0.6.1 |
 | ansi-regex | 5.0.1 | MIT | https://www.npmjs.com/package/ansi-regex/v/5.0.1 |
 | ansi-styles | 4.3.0 | MIT | https://www.npmjs.com/package/ansi-styles/v/4.3.0 |
@@ -25,11 +29,13 @@ npm packages that ship inside BreachLab 2.7.3, generated from package-lock.json 
 | cliui | 6.0.0 | ISC | https://www.npmjs.com/package/cliui/v/6.0.0 |
 | color-convert | 2.0.1 | MIT | https://www.npmjs.com/package/color-convert/v/2.0.1 |
 | color-name | 1.1.4 | MIT | https://www.npmjs.com/package/color-name/v/1.1.4 |
+| core-util-is | 1.0.2 | MIT | https://www.npmjs.com/package/core-util-is/v/1.0.2 |
 | decamelize | 1.2.0 | MIT | https://www.npmjs.com/package/decamelize/v/1.2.0 |
 | define-data-property | 1.1.4 | MIT | https://www.npmjs.com/package/define-data-property/v/1.1.4 |
 | define-properties | 1.2.1 | MIT | https://www.npmjs.com/package/define-properties/v/1.2.1 |
 | detect-libc | 2.1.2 | Apache-2.0 | https://www.npmjs.com/package/detect-libc/v/2.1.2 |
 | dijkstrajs | 1.0.3 | MIT | https://www.npmjs.com/package/dijkstrajs/v/1.0.3 |
+| dompurify | 3.4.17 | (MPL-2.0 OR Apache-2.0) | https://www.npmjs.com/package/dompurify/v/3.4.17 |
 | emoji-regex | 8.0.0 | MIT | https://www.npmjs.com/package/emoji-regex/v/8.0.0 |
 | es-define-property | 1.0.1 | MIT | https://www.npmjs.com/package/es-define-property/v/1.0.1 |
 | es-errors | 1.3.0 | MIT | https://www.npmjs.com/package/es-errors/v/1.3.0 |
@@ -42,31 +48,47 @@ npm packages that ship inside BreachLab 2.7.3, generated from package-lock.json 
 | gopd | 1.2.0 | MIT | https://www.npmjs.com/package/gopd/v/1.2.0 |
 | guid-typescript | 1.0.9 | ISC | https://www.npmjs.com/package/guid-typescript/v/1.0.9 |
 | has-property-descriptors | 1.0.2 | MIT | https://www.npmjs.com/package/has-property-descriptors/v/1.0.2 |
+| iconv-lite | 0.6.3 | MIT | https://www.npmjs.com/package/iconv-lite/v/0.6.3 |
+| immediate | 3.0.6 | MIT | https://www.npmjs.com/package/immediate/v/3.0.6 |
+| inherits | 2.0.4 | ISC | https://www.npmjs.com/package/inherits/v/2.0.4 |
 | is-fullwidth-code-point | 3.0.0 | MIT | https://www.npmjs.com/package/is-fullwidth-code-point/v/3.0.0 |
+| isarray | 1.0.0 | MIT | https://www.npmjs.com/package/isarray/v/1.0.0 |
+| jszip | 3.10.2 | (MIT OR GPL-3.0-or-later) | https://www.npmjs.com/package/jszip/v/3.10.2 |
+| lie | 3.3.0 | MIT | https://www.npmjs.com/package/lie/v/3.3.0 |
 | locate-path | 5.0.0 | MIT | https://www.npmjs.com/package/locate-path/v/5.0.0 |
 | long | 5.3.2 | Apache-2.0 | https://www.npmjs.com/package/long/v/5.3.2 |
+| marked | 14.0.0 | MIT | https://www.npmjs.com/package/marked/v/14.0.0 |
 | matcher | 4.0.0 | MIT | https://www.npmjs.com/package/matcher/v/4.0.0 |
+| monaco-editor | 0.58.0 | MIT | https://www.npmjs.com/package/monaco-editor/v/0.58.0 |
 | object-keys | 1.1.1 | MIT | https://www.npmjs.com/package/object-keys/v/1.1.1 |
 | onnxruntime-common | 1.30.0 | MIT | https://www.npmjs.com/package/onnxruntime-common/v/1.30.0 |
 | onnxruntime-node | 1.30.0 | MIT | https://www.npmjs.com/package/onnxruntime-node/v/1.30.0 |
 | p-limit | 2.3.0 | MIT | https://www.npmjs.com/package/p-limit/v/2.3.0 |
 | p-locate | 4.1.0 | MIT | https://www.npmjs.com/package/p-locate/v/4.1.0 |
 | p-try | 2.2.0 | MIT | https://www.npmjs.com/package/p-try/v/2.2.0 |
+| pako | 1.0.11 | (MIT AND Zlib) | https://www.npmjs.com/package/pako/v/1.0.11 |
 | path-exists | 4.0.0 | MIT | https://www.npmjs.com/package/path-exists/v/4.0.0 |
+| pdfjs-dist | 6.5.438 | Apache-2.0 | https://www.npmjs.com/package/pdfjs-dist/v/6.5.438 |
 | platform | 1.3.6 | MIT | https://www.npmjs.com/package/platform/v/1.3.6 |
 | pngjs | 5.0.0 | MIT | https://www.npmjs.com/package/pngjs/v/5.0.0 |
+| process-nextick-args | 2.0.1 | MIT | https://www.npmjs.com/package/process-nextick-args/v/2.0.1 |
 | protobufjs | 7.6.6 | BSD-3-Clause | https://www.npmjs.com/package/protobufjs/v/7.6.6 |
 | qrcode | 1.5.4 | MIT | https://www.npmjs.com/package/qrcode/v/1.5.4 |
+| readable-stream | 2.3.8 | MIT | https://www.npmjs.com/package/readable-stream/v/2.3.8 |
 | require-directory | 2.1.1 | MIT | https://www.npmjs.com/package/require-directory/v/2.1.1 |
 | require-main-filename | 2.0.0 | ISC | https://www.npmjs.com/package/require-main-filename/v/2.0.0 |
+| safe-buffer | 5.1.2 | MIT | https://www.npmjs.com/package/safe-buffer/v/5.1.2 |
+| safer-buffer | 2.1.2 | MIT | https://www.npmjs.com/package/safer-buffer/v/2.1.2 |
 | semver | 7.8.6 | ISC | https://www.npmjs.com/package/semver/v/7.8.6 |
 | serialize-error | 8.1.0 | MIT | https://www.npmjs.com/package/serialize-error/v/8.1.0 |
 | set-blocking | 2.0.0 | ISC | https://www.npmjs.com/package/set-blocking/v/2.0.0 |
+| setimmediate | 1.0.5 | MIT | https://www.npmjs.com/package/setimmediate/v/1.0.5 |
+| string_decoder | 1.1.1 | MIT | https://www.npmjs.com/package/string_decoder/v/1.1.1 |
 | string-width | 4.2.3 | MIT | https://www.npmjs.com/package/string-width/v/4.2.3 |
 | strip-ansi | 6.0.1 | MIT | https://www.npmjs.com/package/strip-ansi/v/6.0.1 |
-| tslib | 2.9.1 | 0BSD | https://www.npmjs.com/package/tslib/v/2.9.1 |
 | type-fest | 0.20.2 | (MIT OR CC0-1.0) | https://www.npmjs.com/package/type-fest/v/0.20.2 |
-| undici-types | 6.21.0 | MIT | https://www.npmjs.com/package/undici-types/v/6.21.0 |
+| undici-types | 7.24.6 | MIT | https://www.npmjs.com/package/undici-types/v/7.24.6 |
+| util-deprecate | 1.0.2 | MIT | https://www.npmjs.com/package/util-deprecate/v/1.0.2 |
 | which-module | 2.0.1 | ISC | https://www.npmjs.com/package/which-module/v/2.0.1 |
 | wrap-ansi | 6.2.0 | MIT | https://www.npmjs.com/package/wrap-ansi/v/6.2.0 |
 | y18n | 4.0.3 | ISC | https://www.npmjs.com/package/y18n/v/4.0.3 |

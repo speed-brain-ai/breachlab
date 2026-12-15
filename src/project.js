@@ -260,8 +260,9 @@
       <div class="section-title">Source of truth</div>
       <div class="grid2">
         <div class="field"><label>Repository</label><select id="w-repo"><option value="none">Decide later</option><option value="local">Local Git repository</option><option value="github">GitHub (online)</option><option value="both">Local + GitHub</option></select></div>
-        <div class="field"><label>Repository name</label><input id="w-repname" type="text" value="${esc(st.repoName)}"></div>
+        <div class="field"><label>Project folder and repository name</label><input id="w-repname" type="text" value="${esc(st.repoName)}" placeholder="from the project name"></div>
       </div>
+      <div class="muted" id="w-folder" style="margin:-4px 0 10px;font-size:12px"></div>
       <label class="check"><input id="w-presets" type="checkbox"> Start with presets: KPIs from the blueprint, typical stakeholders, five starter decisions (ADRs), goals and constraints</label>
       <div class="muted" id="w-presets-hint" style="margin-top:4px"></div>
       <div class="actions"><button id="w-cancel">Cancel</button><button id="w-create" class="primary">Create project</button></div>`;
@@ -276,7 +277,12 @@
     $$('#w-bps .order-card').forEach(c => c.onclick = () => {
       $$('#w-bps .order-card').forEach(v => v.classList.remove('on')); c.classList.add('on'); bp = c.dataset.bp;
     });
-    $('#w-name').oninput = () => { $('#w-repname').value = slug($('#w-name').value); similar(); };
+    // the folder is created in the projects folder when the project is created (files.js)
+    let root = '';
+    const folderHint = () => { const n = slug($('#w-repname').value || $('#w-name').value || newName()); $('#w-folder').textContent = root ? `Folder: ${root}\\${n} · notes, documents, e-mails and whiteboards go there; it is also the repository.` : ''; };
+    if (window.host.pf) window.host.pf.root().then(r => { root = r.root; folderHint(); }).catch(() => {});
+    $('#w-name').oninput = () => { $('#w-repname').value = $('#w-name').value.trim() ? slug($('#w-name').value) : ''; folderHint(); similar(); };
+    $('#w-repname').oninput = folderHint;
     $('#w-desc').oninput = similar;
     const agent = () => window.SB.projectAgent.openWizard(collect());
     $('#w-agent').onclick = agent;
@@ -299,7 +305,7 @@
       const v = collect();
       const presets = $('#w-presets').checked;
       const p = newProject({ name: v.name || newName(), customer: v.customer, description: v.description, blueprint: bp, goals: presets && !v.goals.length ? null : v.goals, presets });
-      p.repo.mode = v.repoMode; p.repo.name = slug(v.repoName || p.name);
+      p.repo.mode = v.repoMode; p.repo.name = slug(v.repoName || p.name); p.folder = '';
       if (v.extras && window.SB.projectAgent) window.SB.projectAgent.upsertExtras(p, v.extras);
       if (window.SB.projectAgent) window.SB.projectAgent.forgetWizard();
       const fill = () => {
@@ -334,8 +340,11 @@
       ${p.adrs.map(a => `<div style="margin-bottom:5px"><b>${esc(a.id)}</b> ${esc(a.title)} <span class="status open">${esc(a.status)}</span></div>`).join('') || '<div class="muted">No decisions yet.</div>'}
       <div class="section-title">Stakeholders (${p.stakeholders.length}) <span class="spacer"></span><button class="linkbtn" id="pt-sh">edit</button></div>
       ${p.stakeholders.length ? `<div class="chips">${p.stakeholders.map(s => `<span class="pill">${esc(s.name)}</span>`).join('')}</div>` : '<div class="muted">No stakeholders yet.</div>'}
+      ${p.folder ? `<div class="section-title">Project folder</div>
+      <div class="muted" style="line-height:1.6"><span data-noi18n>${esc(p.folder)}</span></div>
+      <div class="row" style="margin-top:6px"><button id="pt-files">Files</button><button id="pt-docs">Notepad and whiteboards</button><button id="pt-folder">Open folder</button></div>` : ''}
       <div class="section-title">Repository</div>
-      <div class="muted" style="line-height:1.6">${p.repo.mode === 'none' ? 'Not connected yet.' : `Mode: ${esc(p.repo.mode)}<br>${p.repo.localPath ? 'Local: ' + esc(p.repo.localPath) + '<br>' : ''}${p.repo.url ? 'Online: ' + esc(p.repo.url) + '<br>' : ''}Last sync: ${esc(p.repo.lastSync ? p.repo.lastSync.slice(0, 16).replace('T', ' ') : 'never')}`}</div>
+      <div class="muted" style="line-height:1.6">${p.repo.mode === 'none' ? 'Not connected yet.' : `Mode: ${esc(p.repo.mode)}<br>${p.repo.url ? 'Online: ' + esc(p.repo.url) + '<br>' : ''}Last sync: ${esc(p.repo.lastSync ? p.repo.lastSync.slice(0, 16).replace('T', ' ') : 'never')}`}</div>
       <div class="section-title">Simulation log</div>
       ${p.simulations.length ? p.simulations.slice(0, 8).map(r => `<div style="margin-bottom:4px"><span class="status ${r.passed ? 'pass' : 'fail'}">${r.passed ? 'pass' : 'fail'}</span> ${esc(r.type)} <span class="muted">${esc(r.at.slice(5, 16).replace('T', ' '))}</span></div>`).join('') : '<div class="muted">No simulations yet.</div>'}`;
     if ($('#pt-saveas')) $('#pt-saveas').onclick = () => window.SB.tabs.saveAsProject();
@@ -345,6 +354,7 @@
     $('#pt-adr').onclick = () => editor('adrs');
     $('#pt-sh').onclick = () => editor('stakeholders');
     $('#pt-repo').onclick = repoDialog;
+    if ($('#pt-files')) { $('#pt-files').onclick = () => window.SB.files.show(); $('#pt-docs').onclick = () => core.runAct('docs'); $('#pt-folder').onclick = () => core.runAct('folder-open'); }
     $('#pt-lib').onclick = () => libraryDialog();
     $('#pt-arch').onclick = () => window.SB.levels.go('architecture');
   }
@@ -405,47 +415,71 @@
     const p = S.project; if (!p) return wizard();
     if (p.transient) return window.SB.tabs.saveAsProject('A repository belongs to a project. Save this template as a project first.');
     const st = await window.host.getSettings();
+    const F = window.SB.files, withFolder = F && F.has();
+    if (withFolder) await F.sync();
     $('#modalCard').className = 'modal-card wide';
     $('#modalCard').innerHTML = `<h2>Repository: source of truth</h2>
-      <div class="muted" style="margin-bottom:12px;line-height:1.5">The app writes arc42 documentation, ADRs, stakeholder and KPI reports, the architecture image, a PowerPoint deck, Bicep templates with deploy/destroy/rebuild scripts and a GitHub Actions workflow. Locally it initialises Git and commits; online it creates a private GitHub repository and uploads the same files.</div>
-      <div class="grid2">
-        <div class="field"><label>Repository name</label><input id="r-name" type="text" value="${esc(p.repo.name || slug(p.name))}"></div>
+      <div class="muted" style="margin-bottom:12px;line-height:1.5">The project folder is the repository. The app writes arc42 documentation, ADRs, stakeholder and KPI reports, the architecture image, a PowerPoint deck, Bicep templates with deploy/destroy/rebuild scripts and a GitHub Actions workflow into it, next to your notes and whiteboards. Locally it initialises Git and commits; online it creates a private GitHub repository and uploads the same files.</div>
+      ${withFolder ? `<div class="field"><label>Project folder = repository</label><div class="row" style="margin:0;align-items:center"><input id="r-folder" type="text" readonly value="${esc(p.folder || '')}" title="${esc(p.folder || '')}" style="flex:1"><button id="r-open">Open folder</button><button id="r-rename" title="Rename the folder; the repository name changes with it">Rename…</button><button id="r-other" title="Use another existing folder for this project">Other folder…</button></div></div>
+      <div class="grid2"><div class="field"><label>Repository name</label><input id="r-name" type="text" readonly value="${esc(p.repo.name || '')}" title="The repository name is the name of the project folder"></div>`
+      : `<div class="grid2"><div class="field"><label>Repository name</label><input id="r-name" type="text" value="${esc(p.repo.name || slug(p.name))}"></div>`}
         <div class="field"><label>Mode</label><select id="r-mode"><option value="local">Local Git repository</option><option value="github">GitHub only</option><option value="both">Local + GitHub</option></select></div>
       </div>
-      <div class="field"><label>Local parent folder</label><div class="row" style="margin:0"><input id="r-path" type="text" value="${esc(p.repo.localPath ? p.repo.localPath.replace(/[\\/][^\\/]+$/, '') : '')}" placeholder="choose a folder…" style="flex:1"><button id="r-pick">Browse…</button></div></div>
+      ${withFolder ? '' : `<div class="field"><label>Local parent folder</label><div class="row" style="margin:0"><input id="r-path" type="text" value="${esc(p.repo.localPath ? p.repo.localPath.replace(/[\\/][^\\/]+$/, '') : '')}" placeholder="choose a folder…" style="flex:1"><button id="r-pick">Browse…</button></div></div>`}
       <div class="grid2"><div class="field"><label>GitHub owner</label><input id="r-owner" type="text" value="${esc(st.githubOwner || '')}" placeholder="your user or organisation"></div><div class="field"><label>GitHub token</label><div class="muted" style="padding-top:6px">${st.hasGithubToken ? 'stored (Settings)' : 'not set: add it in Settings'}</div></div></div>
       <div class="check"><span>Include PowerPoint deck (docs/presentation.pptx)</span><label class="switch"><input type="checkbox" id="r-pptx" checked><span></span></label></div>
+      ${withFolder ? `<div class="check"><span>Include imported material (material/: PDFs, e-mails, slides) in Git and on GitHub</span><label class="switch"><input type="checkbox" id="r-material" ${p.repo.material ? 'checked' : ''}><span></span></label></div>` : ''}
       <div class="check"><span>Private repository on GitHub</span><label class="switch"><input type="checkbox" id="r-private" checked><span></span></label></div>
       <div id="r-log" class="log" style="margin-top:12px;display:none"></div>
-      <div class="actions">${p.repo.localPath ? '<button id="r-open">Open folder</button>' : ''}${p.repo.url ? '<button id="r-web">Open on GitHub</button>' : ''}<button id="r-preview">Preview files</button><button id="r-cancel">Close</button><button id="r-go" class="primary">${p.repo.lastSync ? 'Sync now' : 'Create repository'}</button></div>`;
+      <div class="actions">${!withFolder && p.repo.localPath ? '<button id="r-open">Open folder</button>' : ''}${p.repo.url ? '<button id="r-web">Open on GitHub</button>' : ''}<button id="r-preview">Preview files</button><button id="r-cancel">Close</button><button id="r-go" class="primary">${p.repo.lastSync ? 'Sync now' : 'Create repository'}</button></div>`;
     $('#r-mode').value = p.repo.mode && p.repo.mode !== 'none' ? p.repo.mode : 'local';
-    $('#r-pick').onclick = async () => { const f = await window.host.pickFolder(); if (f) $('#r-path').value = f; };
+    if ($('#r-pick')) $('#r-pick').onclick = async () => { const f = await window.host.pickFolder(); if (f) $('#r-path').value = f; };
     $('#r-cancel').onclick = core.closeModal;
-    if ($('#r-open')) $('#r-open').onclick = () => window.host.openPath(p.repo.localPath);
+    if ($('#r-open')) $('#r-open').onclick = () => (withFolder ? window.host.pf.open(p.folder, '') : window.host.openPath(p.repo.localPath));
     if ($('#r-web')) $('#r-web').onclick = () => window.host.openExternal(p.repo.url);
     const log = m => { const l = $('#r-log'); l.style.display = 'block'; l.textContent += m + '\n'; l.scrollTop = 1e9; };
+    // the folder name is the repository name
+    const setFolder = f => { p.folder = f; p.repo.localPath = f; p.repo.name = f.split(/[\\/]/).pop(); $('#r-folder').value = f; $('#r-folder').title = f; $('#r-name').value = p.repo.name; touch(); };
+    if ($('#r-rename')) $('#r-rename').onclick = async () => {
+      const name = await F.prompt('Rename the project folder', p.repo.name, 'Letters, digits, dot, dash and underscore. The repository name on GitHub changes for new repositories only.');
+      if (name && name !== p.repo.name) {
+        try { await window.host.pf.watch(null); setFolder(await window.host.pf.rename({ folder: p.folder, name: slug(name) })); await F.sync(); toast('Project folder renamed.', 'good'); }
+        catch (e) { toast(e.message, 'err'); await F.sync(); }
+      }
+      repoDialog();
+    };
+    if ($('#r-other')) $('#r-other').onclick = async () => {
+      try { const f = await window.host.pf.choose({ folder: p.folder, id: p.id }); if (f) { setFolder(f); await F.sync(); toast('This project now uses the folder ' + f, 'good'); } }
+      catch (e) { toast(e.message, 'err'); }
+    };
     $('#r-preview').onclick = async () => {
-      const files = await window.SB.exporters.repoFiles(p, { pptx: false, png: false });
+      const files = await window.SB.exporters.repoFiles(p, { pptx: false, png: false, material: $('#r-material') ? $('#r-material').checked : false });
       log('Files that will be written:'); files.forEach(f => log('  ' + f.path + (f.encoding === 'base64' ? ' (binary)' : ` (${f.content.length} chars)`)));
     };
     $('#r-go').onclick = async () => {
-      const mode = $('#r-mode').value, name = slug($('#r-name').value || p.name);
+      const mode = $('#r-mode').value, name = withFolder ? p.repo.name : slug($('#r-name').value || p.name);
       p.repo.mode = mode; p.repo.name = name;
+      if ($('#r-material')) p.repo.material = $('#r-material').checked;
       if (st.githubOwner !== $('#r-owner').value.trim()) await window.host.setSettings({ githubOwner: $('#r-owner').value.trim() });
       $('#r-go').disabled = true;
       try {
         log('Generating documents, plans and Bicep…');
-        const files = await window.SB.exporters.repoFiles(p, { pptx: $('#r-pptx').checked, png: true });
+        const files = await window.SB.exporters.repoFiles(p, { pptx: $('#r-pptx').checked, png: true, material: !!p.repo.material });
         log(`${files.length} files ready.`);
         if (mode === 'local' || mode === 'both') {
-          const parent = $('#r-path').value.trim();
-          if (!parent) throw new Error('Choose a local parent folder first.');
-          const r = await window.host.writeRepo({ parent, name, files, message: p.repo.lastSync ? `Update architecture from ${window.SB.appName()}` : `Initial architecture from ${window.SB.appName()}` });
+          const message = p.repo.lastSync ? `Update architecture from ${window.SB.appName()}` : `Initial architecture from ${window.SB.appName()}`;
+          let r;
+          if (withFolder) r = await window.host.writeRepo({ folder: p.folder, files, message });
+          else {
+            const parent = $('#r-path').value.trim();
+            if (!parent) throw new Error('Choose a local parent folder first.');
+            r = await window.host.writeRepo({ parent, name, files, message });
+          }
           p.repo.localPath = r.path; (r.log || []).forEach(log);
         }
         if (mode === 'github' || mode === 'both') {
           log('Creating / updating GitHub repository…');
-          const r = await window.host.githubCreate({ name, description: `${p.name} (${p.customer}) - architecture, decisions and Bicep`, private: $('#r-private').checked, files, localPath: p.repo.localPath || '' });
+          const r = await window.host.githubCreate({ name, description: `${p.name}${p.customer ? ' (' + p.customer + ')' : ''} - architecture, decisions and Bicep`, private: $('#r-private').checked, files, localPath: p.repo.localPath || '' });
           p.repo.url = r.url; (r.log || []).forEach(log);
         }
         p.repo.lastSync = new Date().toISOString(); touch();

@@ -53,6 +53,8 @@ function dec(v) {
 const getKey = () => dec(readSettings().keyEnc);
 const getGithubToken = () => dec(readSettings().githubTokenEnc);
 const send = (ch, data) => { if (win && !win.isDestroyed()) win.webContents.send(ch, data); };
+// project folders: material, notes, whiteboards and the repository of every project (folders.js)
+const folders = require('./folders').register({ ipcMain, dialog, shell, app, readSettings, writeSettings, getWin: () => win, send });
 
 // ---------- splash window ----------
 // Shown while the main window loads; closed when the UI reports that the start-up is done.
@@ -104,6 +106,13 @@ function createWindow() {
   win.webContents.on('did-finish-load', () => { applyZoom(readSettings().uiZoom || autoZoom(), false); setTimeout(closeSplash, 15000); });
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file://')) { e.preventDefault(); if (/^https:\/\//.test(url)) shell.openExternal(url); } });
+  // unsaved documents in the notepad: ask before the window closes or reloads
+  win.webContents.on('will-prevent-unload', e => {
+    const de = readSettings().lang === 'de';
+    const c = dialog.showMessageBoxSync(win, { type: 'warning', buttons: de ? ['Ohne Speichern schließen', 'Abbrechen'] : ['Close without saving', 'Cancel'], defaultId: 1, cancelId: 1, noLink: true,
+      title: RELEASE.productName, message: de ? 'Einige Dokumente im Notepad sind nicht gespeichert.' : 'Some documents in the notepad have unsaved changes.', detail: de ? 'Speichern Sie sie mit Strg+S, bevor Sie schließen.' : 'Save them with Ctrl+S before you close.' });
+    if (c === 0) e.preventDefault();
+  });
   buildMenu();
 }
 
@@ -117,6 +126,7 @@ const MENU_DE = {
   'Actual size (UI)': 'Originalgröße (UI)', 'Search everything…': 'Alles durchsuchen …', 'Next tab': 'Nächster Tab', 'Previous tab': 'Vorheriger Tab', 'Full screen': 'Vollbild', 'Developer tools': 'Entwicklertools',
   Simulate: 'Simulieren', 'Security simulation': 'Sicherheitssimulation', 'Chaos: human error': 'Chaos: menschlicher Fehler', 'Order: GPU training instance': 'Bestellung: GPU-Trainingsinstanz',
   'Order: chatbot with company data': 'Bestellung: Chatbot mit Unternehmensdaten', 'Order: ML training + quality gates': 'Bestellung: ML-Training + Qualitätsschranken', 'Build-up presentation': 'Aufbau-Präsentation',
+  'Project folder': 'Projektordner', 'Notepad and whiteboards': 'Notepad und Whiteboards', 'New note': 'Neue Notiz', 'New whiteboard': 'Neues Whiteboard', 'Add files to the project…': 'Dateien zum Projekt hinzufügen …', 'Find in files': 'In Dateien suchen', 'Open project folder': 'Projektordner öffnen',
   Deploy: 'Deploy', 'Check Azure connection…': 'Azure-Verbindung prüfen …', 'Bicep and scripts': 'Bicep und Skripte', 'Deploy (simulated)': 'Bereitstellen (simuliert)', 'Destroy (simulated)': 'Abbauen (simuliert)',
   'Destroy + rebuild (simulated)': 'Abbauen + neu aufbauen (simuliert)', 'Run with Azure CLI…': 'Mit Azure CLI ausführen …', AI: 'KI', 'AI desk (chat)': 'KI-Anlaufstelle (Chat)', 'Project agent…': 'Projekt-Agent …',
   'Validate and judge the simulation': 'Simulation prüfen und beurteilen', 'AI consultant': 'KI-Berater', Help: 'Hilfe', Handbook: 'Handbuch', About: 'Über'
@@ -127,7 +137,7 @@ function buildMenu() {
   const act = id => () => send('menu', id);
   const item = (label, id, accel) => ({ label: L(label), click: act(id), accelerator: accel, registerAccelerator: false });
   const template = [
-    { label: L('File'), submenu: [item('New project…', 'new'), item('Projects…', 'projects'), item('Templates…', 'templates', 'Ctrl+T'), item('Import project file…', 'open', 'Ctrl+O'), item('Save project', 'save', 'Ctrl+S'), item('Save project as file…', 'save-file'), { type: 'separator' }, item('Close tab', 'tab-close', 'Ctrl+W'), { type: 'separator' }, item('Repository (local / GitHub)…', 'repo'), { label: L('Export'), submenu: [item('PowerPoint presentation', 'export-pptx'), item('Mindmap', 'mindmap'), item('Infographic', 'infographic'), item('Map as PNG', 'export')] }, { type: 'separator' }, item('Settings…', 'settings'), { type: 'separator' }, { role: 'quit', label: L('Quit') }] },
+    { label: L('File'), submenu: [item('New project…', 'new'), item('Projects…', 'projects'), item('Templates…', 'templates', 'Ctrl+T'), item('Import project file…', 'open', 'Ctrl+O'), item('Save project', 'save', 'Ctrl+S'), item('Save project as file…', 'save-file'), { type: 'separator' }, { label: L('Project folder'), submenu: [item('Notepad and whiteboards', 'docs', 'Ctrl+E'), item('New note', 'note-new'), item('New whiteboard', 'board-new'), item('Add files to the project…', 'files-add'), item('Find in files', 'find-in-files', 'Ctrl+Shift+F'), { type: 'separator' }, item('Open project folder', 'folder-open')] }, { type: 'separator' }, item('Close tab', 'tab-close', 'Ctrl+W'), { type: 'separator' }, item('Repository (local / GitHub)…', 'repo'), { label: L('Export'), submenu: [item('PowerPoint presentation', 'export-pptx'), item('Mindmap', 'mindmap'), item('Infographic', 'infographic'), item('Map as PNG', 'export')] }, { type: 'separator' }, item('Settings…', 'settings'), { type: 'separator' }, { role: 'quit', label: L('Quit') }] },
     { label: L('View'), submenu: [item('Architecture level (arc42)', 'level:architecture'), item('Logical level (map)', 'level:logical'), item('Technical level', 'level:technical'), { type: 'separator' }, item('Topology', 'view:topology'), item('Layered bottom-up', 'view:layered', 'L'), item('Level map on/off', 'levelmap', 'M'), item('Fit to screen', 'fit', 'F'), item('Organize view', 'organize', 'O'), item('Select all', 'select-all', 'Ctrl+A'), { type: 'separator' }, { label: L('Zoom in (UI)'), accelerator: 'CmdOrCtrl+=', click: () => zoomOp('in') }, { label: L('Zoom out (UI)'), accelerator: 'CmdOrCtrl+-', click: () => zoomOp('out') }, { label: L('Actual size (UI)'), accelerator: 'CmdOrCtrl+0', click: () => zoomOp('reset') }, { type: 'separator' }, item('Search everything…', 'search', 'Ctrl+K'), { type: 'separator' }, item('Next tab', 'tab-next', 'Ctrl+Tab'), item('Previous tab', 'tab-prev', 'Ctrl+Shift+Tab'), { type: 'separator' }, { role: 'togglefullscreen', label: L('Full screen') }, { role: 'toggleDevTools', label: L('Developer tools') }] },
     { label: L('Simulate'), submenu: [item('Security simulation', 'simulate'), item('Chaos: human error', 'chaos'), { type: 'separator' }, item('Order: GPU training instance', 'order-gpu'), item('Order: chatbot with company data', 'order-chatbot'), item('Order: ML training + quality gates', 'order-ml'), { type: 'separator' }, item('Build-up presentation', 'buildup')] },
     { label: L('Deploy'), submenu: [item('Check Azure connection…', 'azcheck'), { type: 'separator' }, item('Bicep and scripts', 'bicep'), item('Deploy (simulated)', 'deploy-sim'), item('Destroy (simulated)', 'destroy-sim'), item('Destroy + rebuild (simulated)', 'rebuild-sim'), { type: 'separator' }, item('Run with Azure CLI…', 'az-run')] },
@@ -154,7 +164,7 @@ ipcMain.handle('settings:get', () => {
     notesToRepo: s.notesToRepo === true, semanticSearch: s.semanticSearch === true, uiZoom: s.uiZoom || 0,
     theme: APPEARANCE.theme.includes(s.theme) ? s.theme : 'dark', font: APPEARANCE.font.includes(s.font) ? s.font : 'plex',
     heading: s.heading === 'sans' ? 'sans' : 'serif', lang: LANGS.includes(s.lang) ? s.lang : 'en',
-    embedModel: embRepo(s.embedModel)
+    embedModel: embRepo(s.embedModel), projectsRoot: folders.root()
   };
 });
 const APPEARANCE = { theme: ['dark', 'light', 'glass', 'present'], font: ['plex', 'inter', 'source', 'atkinson', 'segoe', 'system'] };
@@ -436,10 +446,15 @@ function writeFiles(root, files) {
     fs.writeFileSync(abs, f.encoding === 'base64' ? Buffer.from(f.content, 'base64') : String(f.content), f.encoding === 'base64' ? undefined : 'utf8');
   }
 }
-ipcMain.handle('repo:writeLocal', async (_e, { parent, name, files, message }) => {
-  if (!SAFE_NAME.test(name || '')) throw new Error('Invalid repository name');
-  if (!parent || !fs.existsSync(parent)) throw new Error('Parent folder does not exist');
-  const root = path.join(parent, name);
+// the repository is the project folder itself; `parent` + `name` is the older form
+ipcMain.handle('repo:writeLocal', async (_e, { folder, parent, name, files, message }) => {
+  let root;
+  if (folder) root = folders.checkFolder(folder);
+  else {
+    if (!SAFE_NAME.test(name || '')) throw new Error('Invalid repository name');
+    if (!parent || !fs.existsSync(parent)) throw new Error('Parent folder does not exist');
+    root = path.join(parent, name);
+  }
   const log = [];
   fs.mkdirSync(root, { recursive: true });
   writeFiles(root, files || []);
@@ -684,26 +699,56 @@ function chatMessages(history, user) {
   while (out.length && out[0].role !== 'user') out.shift();
   return out.length ? out : [{ role: 'user', content: '' }];
 }
-// `messages` (chat history: [{role:'user'|'assistant', content}]) or a single `user` prompt
-ipcMain.handle('llm:chat', async (_e, { system, user, messages: history, maxTokens }) => {
+// `messages` (chat history: [{role:'user'|'assistant', content}]) or a single `user` prompt.
+// The answers are JSON; the renderer reads them with src/llmjson.js (repairs, completes and re-asks when needed).
+const LLM_MAX_TOKENS = 16000;
+// images: [{ folder, rel }] from a project folder (whiteboards); added to the last user message.
+// A model that does not read images gets the request again without them.
+function withImages(msgs, imgs, provider) {
+  if (!imgs.length || !msgs.length) return msgs;
+  const out = msgs.slice(), last = out[out.length - 1];
+  if (last.role !== 'user') return msgs;
+  const text = typeof last.content === 'string' ? last.content : '';
+  out[out.length - 1] = provider === 'anthropic'
+    ? { role: 'user', content: imgs.map(i => ({ type: 'image', source: { type: 'base64', media_type: i.mediaType, data: i.data } })).concat([{ type: 'text', text }]) }
+    : { role: 'user', content: [{ type: 'text', text }].concat(imgs.map(i => ({ type: 'image_url', image_url: { url: `data:${i.mediaType};base64,${i.data}` } }))) };
+  return out;
+}
+const imageRefused = m => /image|vision|multimodal|content.*(type|block)|does not support|not supported|invalid.*content/i.test(String(m || ''));
+ipcMain.handle('llm:chat', async (_e, { system, user, messages: history, maxTokens, images }) => {
+  const imgs = (Array.isArray(images) ? images : []).slice(0, 3).map(i => { try { return folders.imageFor(i.folder, i.rel); } catch { return null; } }).filter(Boolean);
+  try { return await llmCall({ system, user, history, maxTokens, imgs }); }
+  catch (e) {
+    if (!imgs.length || !imageRefused(e.message)) throw e;
+    const note = '\n\n[The whiteboard images were left out: the model does not read images. Use the text description of the boards.]';
+    return llmCall({ system, user: user ? user + note : user, history: user ? history : appendNote(history, note), maxTokens, imgs: [] });
+  }
+});
+function appendNote(history, note) { const h = (history || []).slice(); const i = h.length - 1; if (i >= 0 && h[i].role === 'user') h[i] = { role: 'user', content: String(h[i].content) + note }; return h; }
+async function llmCall({ system, user, history, maxTokens, imgs }) {
   const s = readSettings();
   const provider = s.provider || 'anthropic';
   const entra = provider === 'azure' && s.azureAuth === 'entra';
   const key = entra ? null : getKey();
   if (!key && !entra) throw new Error('No API key configured. Open Settings and add one.');
-  const max = maxTokens || 4000;
+  let max = Math.min(LLM_MAX_TOKENS, Math.max(64, Number(maxTokens) || 4000));
   let res, data;
   if (provider === 'anthropic') {
-    res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: s.model || 'claude-sonnet-5-5', max_tokens: max, system, messages: chatMessages(history, user) })
-    });
-    data = await res.json();
-    if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
-    return (data.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n');
+    // an answer cut off by the token budget is requested again with a larger budget (JSON must arrive complete)
+    for (let attempt = 0; ; attempt++) {
+      res = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+        body: JSON.stringify({ model: s.model || 'claude-sonnet-5-5', max_tokens: max, system, messages: withImages(chatMessages(history, user), imgs, 'anthropic') })
+      });
+      data = await res.json();
+      if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
+      const text = (data.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n');
+      if (data.stop_reason !== 'max_tokens' || attempt >= 2 || max >= LLM_MAX_TOKENS) return text;
+      max = Math.min(LLM_MAX_TOKENS, max * 2);
+    }
   }
-  const messages = [{ role: 'system', content: system }, ...chatMessages(history, user)];
+  const messages = [{ role: 'system', content: system }, ...withImages(chatMessages(history, user), imgs, 'openai')];
   if (provider === 'openai') {
     res = await fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, body: JSON.stringify({ model: s.model || 'gpt-4o', messages, response_format: { type: 'json_object' } }) });
   } else if (provider === 'azure') {
@@ -716,4 +761,4 @@ ipcMain.handle('llm:chat', async (_e, { system, user, messages: history, maxToke
   data = await res.json();
   if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
   return data.choices?.[0]?.message?.content || '';
-});
+}

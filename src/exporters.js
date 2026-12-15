@@ -65,6 +65,12 @@
     return `# Goals, KPIs and simulations\n\n## Goals\n\n${p.goals.map(g => '- ' + g).join('\n')}\n\n## KPIs\n\n| KPI | Category | Target | Actual | Status |\n|---|---|---|---|---|\n${p.kpis.map(k => `| ${md(k.name)} | ${md(k.category)} | ${md(k.target)} ${md(k.unit)} | ${k.actual == null ? '–' : md(k.actual)} | ${statusTxt(k)} |`).join('\n')}\n\n## Simulation log\n\n| When | Simulation | Result | Notes |\n|---|---|---|---|\n${p.simulations.map(r => `| ${r.at.slice(0, 16).replace('T', ' ')} | ${md(r.type)} | ${r.passed ? 'passed' : 'failed'} | ${md(r.summary)} |`).join('\n')}\n`;
   }
 
+  // the repository copy of the project carries no local paths (user name in C:\Users\…)
+  function portable(bundle) {
+    const b = JSON.parse(JSON.stringify(bundle));
+    if (b.project) { delete b.project.folder; if (b.project.repo) delete b.project.repo.localPath; }
+    return b;
+  }
   async function repoFiles(p, opts) {
     opts = opts || {};
     // notes go into the repository only when enabled in Settings (or forced with opts.notes)
@@ -77,9 +83,10 @@
       { path: 'docs/technical-components.md', content: technicalMd() },
       { path: 'docs/mindmap.mm', content: freemind(mindTree(p)) },
       { path: 'docs/mindmap.md', content: markmap(mindTree(p)) },
-      { path: 'project.sbproj.json', content: JSON.stringify(withNotes ? window.SB.project.bundle() : window.SB.notes.stripNotes(window.SB.project.bundle()), null, 2) },
+      { path: 'project.sbproj.json', content: JSON.stringify(portable(withNotes ? window.SB.project.bundle() : window.SB.notes.stripNotes(window.SB.project.bundle())), null, 2) },
       ...(withNotes ? window.SB.notes.repoFiles(S.model) : []),
-      { path: '.gitignore', content: '*.log\n.DS_Store\nThumbs.db\n' },
+      // the project folder is the repository: BreachLab's cache stays out, imported material only on request
+      { path: '.gitignore', content: '*.log\n.DS_Store\nThumbs.db\n~$*\n*.~sbtmp\n.breachlab/\n' + (opts.material ? '' : '# imported material (PDFs, e-mails, slides): switch on "Include material/" in the repository dialog to commit it\nmaterial/\n') },
       ...p.adrs.map(a => ({ path: `docs/adr/${a.id.toLowerCase()}-${window.SB.project.slug(a.title)}.md`, content: adrMd(a) })),
       ...window.SB.bicep.files(p)
     ];

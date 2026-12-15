@@ -112,6 +112,7 @@ Your jobs:
 2. Coach: explain Azure services and the user's current architecture (ARCHITECTURE JSON) in plain language, with the reason why each part is needed.
 3. Co-designer: work out use cases with the user. Ask at most two focused questions at a time (who are the users, what service do they get, which data, which constraints) until the use case is clear. When the user agrees (or asks you to build), return actions that build the solution step by step on the map in a sensible order: user and entry point, network path, application, AI or ML service, data, identity, protection and monitoring; then a "usecase" action with the ordered steps, then "playUsecase".
 4. Writer: on request write arc42 content (goals, constraints, stakeholders, decisions) with the "project" action and technical notes with the "notes" action.
+5. Project folder: the message may contain PROJECT FOLDER material (the user's minutes, notes, documents, e-mails, slides, spreadsheets and whiteboards; whiteboards come as shapes and connections, sometimes with an image). Use it as the user's sources: answer from it, derive arc42 chapters, the building blocks of level 2 (logical map) and the inside of a block on level 3 (technical level) from it, and name the file in brackets, e.g. (material/minutes.pdf). For longer texts (an arc42 chapter, a level 2 or level 3 description, a summary of material) use the "file" action: it writes a Markdown file into notes/ that opens in the notepad. Never claim something is in a file that the excerpts do not show.
 Rules: reply in the user's language (German or English), concise, Markdown allowed (short lists, bold). Reuse existing node ids. New ids: short, unique, lowercase. Only these component kinds: ${KIND_LIST}. Use "custom" with "addCustom" for anything not in the list (for example a website, an ERP or a partner system). Do not remove things unless asked. No secrets in the map.
 Answer with ONE JSON object only, no code fences:
 {"reply":"markdown text","actions":[],"suggestions":["up to 3 short follow-ups the user may click"],"sources":["handbook section titles you used"]}
@@ -130,6 +131,7 @@ Allowed actions:
 {"op":"project","description":"text","goals":["…"],"constraints":["…"],"stakeholders":[{"name":"","role":"","power":1-5,"interest":1-5,"expectations":""}],"adrs":[{"title":"","status":"proposed|accepted","context":"","decision":"","consequences":""}]}
 {"op":"notes","id":"node id","text":"markdown"}
 {"op":"lines","show":["kinds"],"hide":["kinds"]}
+{"op":"file","path":"notes/<name>.md","content":"markdown","mode":"create|replace|append"}
 {"op":"open","what":"handbook|settings|projects|search|bicep|simulate|azcheck|templates|project-agent"}`;
 
   // ------------------------------------------------------------------ chat state and UI
@@ -181,12 +183,14 @@ Allowed actions:
     return `<div class="ag-handoff"><span class="ag-hand-to">→ <b>${esc(D.SPECS[h.to].name)}</b>${h.to === 'consultant' && h.domain ? ' · ' + esc(D.DOMAINS[h.domain]) : ''}</span><span class="muted">${esc(D.SPECS[h.to].desc)}</span>
       ${m.last ? `<span class="ag-hand-alt">Not right? ${others.map(k => `<button class="linkbtn" data-respec="${k}">${esc(D.SPECS[k].name)}</button>`).join(' ')}</span>` : ''}</div>`;
   }
+  // never show raw JSON in the chat (also for answers kept from older versions)
+  const shown = c => { const h = SB.llmjson.humanize(c); return h == null ? L('The AI answer could not be read, even after an automatic repair. Please try again.') : h; };
   function msgHtml(m, i) {
     if (m.role === 'user') return `<div class="ag-msg user">${esc(m.content)}</div>`;
     if (m.handoff) return handoffHtml(Object.assign({}, m, { last: i === lastHandoff() }));
     const last = i === chat.length - 1;
     const badge = m.spec ? `<div class="ag-spec ag-spec-${m.spec}">${esc(specName(m.spec))}</div>` : '';
-    return `<div class="ag-msg bot ${m.spec === 'reception' ? 'ag-reception' : ''}">${badge}${m.html != null ? m.html : window.SB.notes.render(m.content)}
+    return `<div class="ag-msg bot ${m.spec === 'reception' ? 'ag-reception' : ''}">${badge}${m.html != null ? m.html : window.SB.notes.render(shown(m.content))}
       ${m.sources && m.sources.length ? `<div class="ag-src">${m.sources.map(s => `<button data-hb="${esc(slug(s))}" title="Open in the handbook">📖 ${esc(s)}</button>`).join('')}</div>` : ''}
       ${m.card ? `<div class="ag-card"><div><b>Project draft</b> · ${m.card.changed.length ? esc(m.card.changed.join(', ')) + ' changed' : 'no changes yet'}${m.card.complete ? ` · ${m.card.complete} % complete` : ''}</div><button class="primary" data-review="1">Review and apply…</button></div>` : ''}
       ${m.actions && m.actions.length ? planHtml(m, i) : ''}
@@ -229,6 +233,7 @@ Allowed actions:
       case 'project': return `Update arc42: ${['description', 'goals', 'constraints', 'stakeholders', 'adrs'].filter(k => a[k]).join(', ')}`;
       case 'notes': return `Write notes for ${n(a.id)}`;
       case 'lines': return 'Change visible line types';
+      case 'file': return `${a.mode === 'append' ? 'Add to' : 'Write'} ${a.path || 'a note'} in the project folder`;
       case 'open': return `Open ${a.what}`;
       case 'fix': return `Fix finding ${a.finding}`;
       default: return a.op;
@@ -334,18 +339,17 @@ Allowed actions:
     const ctx = `HANDBOOK EXCERPTS:\n${r.hits.map(h => `[${h.title}]\n${h.text}`).join('\n\n') || '(none)'}\n\nARCHITECTURE JSON:\n${JSON.stringify(architectureJson())}\n\nPROJECT:\n${JSON.stringify(projectSummary())}\n\nUI STATE:\n${JSON.stringify(uiState())}\n\nUSER MESSAGE:\n${text}`;
     const own = chat.filter(m => m.spec === 'guide' && !m.local && !m.handoff && m.content);
     const history = own.slice(0, -1).slice(-10).map(m => ({ role: m.role, content: m.role === 'assistant' ? m.content + (m.actions && m.actions.length ? `\n[proposed ${m.actions.length} actions, ${m.state || 'pending'}]` : '') : m.content }));
-    const raw = H().llmChat ? await H().llmChat(SYSTEM, history.concat([{ role: 'user', content: ctx }]), 6000) : await window.host.llm(SYSTEM, ctx, 6000);
-    let j;
-    try { j = parseJson(raw); } catch (e) { return { role: 'assistant', content: String(raw || '').slice(0, 4000), sources: r.hits.map(h => h.title).slice(0, 2) }; }
+    // the project folder: the parts of the user's material that fit the message (files.js)
+    const folder = SB.files ? await SB.files.agentContext(text, { budget: 16000 }).catch(() => null) : null;
+    const full = folder ? ctx.replace('\n\nUSER MESSAGE:\n', () => '\n\n' + folder.text + '\n\nUSER MESSAGE:\n') : ctx;
+    let a;
+    try { a = await SB.llmjson.ask({ host: H(), system: SYSTEM, messages: history.concat([{ role: 'user', content: full }]), maxTokens: 6000, expect: ['reply'], images: folder ? folder.images : null }); }
+    catch (e) { if (e.name === 'ModelAnswerError') return { role: 'assistant', content: L('The AI answer could not be read, even after an automatic repair. Please try again.'), error: true, sources: [] }; throw e; }
+    const j = a.value;
     const actions = Array.isArray(j.actions) ? j.actions.filter(a => a && typeof a.op === 'string').slice(0, 40) : [];
     const sources = [...new Set((Array.isArray(j.sources) ? j.sources : []).map(String).filter(t => HB.sections.some(s => s.title === t || slug(s.title) === slug(t))))];
-    return { role: 'assistant', content: String(j.reply || ''), actions, suggestions: (Array.isArray(j.suggestions) ? j.suggestions : []).map(String).slice(0, 3), sources };
-  }
-  function parseJson(text) {
-    const t = String(text || '').replace(/```json|```/g, '');
-    const a = t.indexOf('{'), b = t.lastIndexOf('}');
-    if (a < 0 || b < a) throw new Error('no JSON');
-    return JSON.parse(t.slice(a, b + 1));
+    const note = a.truncated ? '\n\n*' + L('The answer was cut off. I kept the complete parts; ask me to continue if something is missing.') + '*' : '';
+    return { role: 'assistant', content: (SB.llmjson.humanize(String(j.reply || '')) || '') + note, actions, suggestions: (Array.isArray(j.suggestions) ? j.suggestions : []).map(String).slice(0, 3), sources };
   }
 
   // ------------------------------------------------------------------ executing actions, one by one on the map
@@ -412,6 +416,7 @@ Allowed actions:
       }
       case 'notes': { const n = core.nodeById(a.id); if (!n || !a.text) return; core.commit(); n.notes = n.notes && n.notes.trim() ? n.notes.trim() + '\n\n' + String(a.text) : String(a.text); n.notesAt = new Date().toISOString(); core.afterModelChange(); core.flashNode(n.id); return; }
       case 'lines': (a.hide || []).forEach(k => window.SB.lines.setHidden(k, true)); (a.show || []).forEach(k => window.SB.lines.setHidden(k, false)); return;
+      case 'file': { if (!window.SB.files || !window.SB.files.has()) throw new Error(L('Writing files into the project folder needs the Windows client.')); await window.SB.files.writeFromAgent(a); return; }
       case 'open': { const what = { handbook: () => handbook(), settings: 'settings', projects: 'projects', search: 'search', bicep: 'bicep', simulate: 'simulate', azcheck: 'azcheck', templates: 'templates', 'project-agent': 'project-agent' }[a.what]; if (typeof what === 'function') what(); else if (what) core.runAct(what); return; }
       default: return;
     }

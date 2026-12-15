@@ -78,8 +78,9 @@ Only propose actions that implement your recommendations. Use existing ids from 
     const st = await window.host.getSettings().catch(() => ({}));
     if (window.host.isElectron && st.hasKey) {
       const user = JSON.stringify({ domain: d, question: q, project: S.project ? { name: S.project.name, goals: S.project.goals, kpis: S.project.kpis.map(k => ({ name: k.name, target: k.target, unit: k.unit, actual: k.actual })), constraints: S.project.constraints, decisions: S.project.adrs.map(a => a.title) } : null, architecture: window.AI.compactModel(S.model), findings: (S.findings || []).slice(0, 15).map(f => ({ severity: f.severity, title: f.title })) });
-      const raw = await window.host.llm(SYSTEM, user, 3000);
-      const t = raw.replace(/```json|```/g, ''); const r = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
+      const folder = window.SB.files ? await window.SB.files.agentContext(q, { budget: 10000 }).catch(() => null) : null;
+      const r = (await window.SB.llmjson.ask({ host: window.host, system: SYSTEM + (folder ? '\nThe message may contain PROJECT FOLDER material (the user\'s own documents and whiteboards). Use it as evidence and name the file in brackets.' : ''), user: user + (folder ? '\n\n' + folder.text : ''), maxTokens: 4000, expect: ['answer'], images: folder ? folder.images : null })).value;
+      r.answer = window.SB.llmjson.humanize(String(r.answer || '')) || '';
       r.recommendations = Array.isArray(r.recommendations) ? r.recommendations : []; r.actions = Array.isArray(r.actions) ? r.actions : [];
       return Object.assign(r, { domain: d, offline: false });
     }

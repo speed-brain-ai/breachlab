@@ -41,18 +41,18 @@ if (!/^https:\/\/[a-z0-9.-]+\.codesigning\.azure\.net\/?$/i.test(endpoint)) {
 }
 const pkg = JSON.parse(fs.readFileSync(file, 'utf8'));
 pkg.build = pkg.build || {};
-// electron-builder 25 passes every extra azureSignOptions field to Invoke-TrustedSigning, so the publisher
-// name goes to win.publisherName (it must match the certificate's CN)
+// electron-builder 26: the publisher name (the certificate's CN) belongs to azureSignOptions
 pkg.build.win = Object.assign({}, pkg.build.win, {
   signAndEditExecutable: true,
-  publisherName: process.env.AZURE_SIGN_PUBLISHER.trim(),
   azureSignOptions: {
+    publisherName: process.env.AZURE_SIGN_PUBLISHER.trim(),
     endpoint,
     certificateProfileName: process.env.AZURE_SIGN_PROFILE.trim(),
     codeSigningAccountName: process.env.AZURE_SIGN_ACCOUNT.trim()
   }
 });
+delete pkg.build.win.publisherName;
 fs.writeFileSync(file, JSON.stringify(pkg, null, 2) + '\n');
 const o = pkg.build.win.azureSignOptions;
-console.log(`Code signing on: ${o.codeSigningAccountName} / ${o.certificateProfileName} (${endpoint}), publisher "${pkg.build.win.publisherName}".`);
+console.log(`Code signing on: ${o.codeSigningAccountName} / ${o.certificateProfileName} (${endpoint}), publisher "${o.publisherName}".`);
 output(true);

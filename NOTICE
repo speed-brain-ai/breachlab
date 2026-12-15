@@ -23,6 +23,11 @@ Software libraries bundled with the app (full list: THIRD_PARTY_LICENSES.md)
 - ONNX Runtime (onnxruntime-node, onnxruntime-common), MIT License
 - PptxGenJS 3.12.0, MIT License (includes JSZip, used under the MIT License)
 - node-qrcode, MIT License
+- Monaco Editor (the editor of Visual Studio Code), MIT License, Microsoft
+  (its own notices: node_modules/monaco-editor/ThirdPartyNotices.txt)
+- PDF.js (pdfjs-dist), Apache License 2.0, Mozilla
+- msgreader (@kenjiuno/msgreader, Outlook .msg files), Apache License 2.0
+- JSZip 3.10, used under the MIT License (dual-licensed MIT or GPL-3.0)
 
 Fonts (SIL Open Font License 1.1; license texts in src/fonts)
 - IBM Plex Sans, Literata, Inter, Source Sans 3, Atkinson Hyperlegible

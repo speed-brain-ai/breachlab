@@ -204,7 +204,6 @@
       if (blocked) { core.banner('breach', 'Order blocked', 'The platform rejected or could not fulfil the order. See the steps for the reason and the options.'); window.SB.project.recordSim('Order: GPU instance', {}, false, 'blocked'); }
       else if (warnings) core.banner('info', `GPU capacity delivered in ${provision.toFixed(0)} minutes, with ${warnings} warning(s)`, 'Review the yellow steps: they are findings for the platform team.');
       else core.banner('ok', `GPU capacity ready in ${provision.toFixed(0)} minutes`, 'Policy, quota, approval, Bicep and hardening all passed.');
-      setTimeout(() => core.banner(null), 7000);
       running = false;
     }
   }
@@ -309,7 +308,6 @@
       window.SB.project.recordSim('Order: chatbot', { 'chat.p95LatencyMs': p95, 'chat.groundedness': ground, 'chat.costPer1k': costPer1k, 'chat.safetyBlockRate': block }, !fails, f.name);
       if (fails) core.banner('breach', `${f.name}: go-live blocked (${fails} failed check${fails > 1 ? 's' : ''})`, 'Fix the red steps on the map and run the order again.');
       else core.banner(warns ? 'info' : 'ok', `${f.name} is live`, `p95 ${Math.round(p95)} ms · groundedness ${ground.toFixed(2)} · ${costPer1k.toFixed(2)} € per 1,000 chats${warns ? ` · ${warns} warning(s)` : ''}`);
-      setTimeout(() => core.banner(null), 7000);
     } finally { running = false; }
   }
 
@@ -424,7 +422,6 @@
       kpis([{ l: 'macro F1', v: f1.toFixed(3), cls: judge(f1, gates.f1, 'max') }, { l: 'accuracy', v: accFinal.toFixed(3), cls: judge(accFinal, gates.acc, 'max') }, { l: 'fairness gap', v: gap.toFixed(3), cls: judge(gap, gates.fair, 'min') }, { l: 'GPU hours', v: gpuH.toFixed(1) }]);
       window.SB.project.recordSim('ML training', { 'ml.f1': f1, 'ml.accuracy': accFinal, 'ml.fairnessGap': gap }, !failed, `${f.case}${inj !== 'none' ? ', injected: ' + inj : ''}`);
       core.banner(failed ? 'breach' : 'ok', failed ? 'Quality gates stopped the model' : 'Model passed all quality gates and is live', failed ? (why || 'See the failed gates.') : `F1 ${f1.toFixed(3)} · accuracy ${accFinal.toFixed(3)} · fairness gap ${gap.toFixed(3)}`);
-      setTimeout(() => core.banner(null), 7000);
     } finally { running = false; }
   }
 
