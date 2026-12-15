@@ -104,35 +104,34 @@ One search over all projects: components, notes, decisions, KPIs, stakeholders, 
 * **Keyword search** (always on): BM25 ranking, accent folding (ä = a, ß = ss), prefix and compound-word matching, so German and English both work.
 * **Semantic search** (Settings → Search): multilingual **BGE-M3** (BAAI, ONNX int8, about 570 MB, downloaded once from Hugging Face into the data folder) runs locally on the CPU via transformers.js. Embeddings are cached by content hash, so only changes are re-indexed. Keyword and semantic rankings are merged with reciprocal rank fusion.
 
-## Tabs: projects and templates
+## Projects and tabs
 
-Every open project and every opened template has its own closable tab below the top bar.
+There is no map without a project. Every open project has its own closable tab below the top bar and is saved automatically to the project library.
 
-* **Project tabs** hold your own work and are saved automatically to the project library.
-* **Template tabs** (purple, labelled *Template*) hold a blueprint or challenge opened from **Templates** (`Ctrl+T`). You can change and simulate them freely, but nothing is written to the library. **Save as project…** turns a template tab into a project; the template itself stays unchanged.
-* Each tab keeps its own map, undo history, zoom position and agent chat.
-* Closing a changed template asks whether to save it as a project or discard the changes. Closing a project tab never deletes the project.
-* `Ctrl+Tab` / `Ctrl+Shift+Tab` switch tabs, `Ctrl+W` or middle-click closes one, right-click a tab for *Save as project*, *Reset to original* and *Close other tabs*.
-* Open tabs, including changed templates, come back after a restart.
+* With no project open, a **start page** shows *New project*, *Open project*, the recent projects and the templates.
+* A **template** (blueprint or challenge from **Templates**, `Ctrl+T`) is only the starting point of a new project: it opens the new-project wizard with that blueprint chosen.
+* Each tab keeps its own map, undo history, zoom position and agent chat. Closing a tab never deletes the project.
+* `Ctrl+Tab` / `Ctrl+Shift+Tab` switch tabs, `Ctrl+W` or middle-click closes one, right-click a tab for *Edit project*, *Project library* and *Close other tabs*.
+* Open tabs come back after a restart; if all tabs were closed, the start page shows.
 
 ## Projects
 
-* **New project wizard**: name, customer, start from a blueprint, KPIs ("what the IT solution must achieve"), stakeholders, ADRs and constraints. You can edit all of it later in Project → Edit. While you type, it shows similar existing projects.
+* **New project wizard**: starts empty. Name, customer, description, goals and blueprint are yours to fill in; KPIs ("what the IT solution must achieve"), stakeholders, ADRs and constraints come as presets only when you tick *Start with presets*. You can edit all of it later in Project → Edit. While you type, it shows similar existing projects.
 * **Project agent** (*✦ Describe with the agent…* in the new-project form and in the Project tab, or AI → Project agent…): a conversation with its own system context, specialised on requirements for Azure AI solutions in the EU. It asks about purpose and users, data and sensitivity, goals, measurable KPIs (linked to simulation metrics where they fit), stakeholders, constraints, quality goals, GDPR and the EU AI Act risk class, and fills a draft with open questions. You tick which parts go into the form or the project; nothing changes before. Without an AI provider it walks through the standard questions.
 * **Project search**: the project library searches the content of all projects (customer, goals, KPIs, stakeholders, decisions, use cases, components, notes), accent-insensitive, with the matching text shown.
 * **KPIs are measured**: every simulation writes its metrics into the project, for example security score, GPU lead time, p95 latency, groundedness, cost per 1,000 conversations, macro F1, fairness gap and rebuild time. Each KPI shows *met* / *missed*.
 * **Git repository as the source of truth**: *Project → Create repository* writes arc42, ADRs, technical sheets, KPIs, mind map, PNG, optional PowerPoint, Bicep and scripts, plus a GitHub Actions workflow (OIDC). It can create a local git repo (`git init` + commit), a GitHub repo (personal token in Settings, encrypted with Windows DPAPI), or both. Running it again commits only what changed.
 * **Project library**: every project is saved automatically in `%APPDATA%\speedbrain Cloud Simulator\projects`. **Projects** (top bar) or File → Projects… lists them with **Open** (each in its own tab) and **Delete** (closes its tab); deleted projects move to `projects\.trash` and can be recovered from there. Projects can still be exported and imported as `.sbproj.json` files.
 
-## Blank canvas = blank architecture
+## A new project starts empty
 
-A new project from **Blank canvas** starts empty: no KPIs, stakeholders, ADRs, goals or constraints, so the arc42 view shows only the chapters, each with **Edit project…** and **Describe with the project agent…**. Blueprints start with presets (KPIs, typical stakeholders, five starter decisions); the checkbox *Start with presets* in the wizard switches them on or off for any start.
+No KPIs, stakeholders, ADRs, goals or constraints, whatever blueprint you choose, so the arc42 view shows only the chapters, each with **Edit project…** and **Describe with the project agent…**. Tick *Start with presets* in the wizard to add the blueprint's KPIs, typical stakeholders, five starter decisions, goals and constraints.
 
 ## Blueprints and challenges
 
 Blueprints (score 100): secure AI landing zone, GPU training platform, hybrid RAG chatbot (Teams + SharePoint + campus SQL via self-hosted IR), MLOps with quality gates, Azure Arc + Azure Local.
 Challenges (something is forgotten): no firewall, public storage, no MFA, non-EU region, no logging. *Simulate* shows the request path, then animates every realistic attack, breach and exfiltration.
-Both open from **Templates** in a new tab and never change an open project.
+Both start a new project from **Templates** or the start page and never change an open project.
 
 ## Azure connection check (Deploy menu)
 
@@ -205,7 +204,7 @@ GitHub is the channel from development to production and the only download sourc
 .\scripts\release.ps1 -NoPush    # commit and tag only
 ```
 
-1. **Tag `v<version>`** (from `build/release.json`) starts `.github/workflows/release.yml` on a GitHub-hosted Windows runner: it checks the tag against `release.json`, runs `npm ci` and `npm run dist`, checks the web demo build and creates a **draft** GitHub release with `BreachLab-<version>-win-x64.zip`, the portable exe and `SHA256SUMS.txt`.
+1. **Tag `v<version>`** (from `build/release.json`) starts `.github/workflows/release.yml`. It first runs the tests (`test.yml`), then on a GitHub-hosted Windows runner checks the tag against `release.json`, runs `npm ci` and `npm run dist` (code-signed with Azure Artifact Signing when that is set up), checks the web demo build, scans the exe with VirusTotal (when `VT_API_KEY` exists) and creates a **draft** GitHub release with `BreachLab-<version>-win-x64.zip`, the portable exe and `SHA256SUMS.txt`; the VirusTotal result is in the release notes.
 2. **You test the draft and press Publish.**
 3. **Publish** starts `.github/workflows/publish.yml`: it reads `SHA256SUMS.txt` of the release and updates the model card of `speed-brain-ai/BreachLab` (download link to the GitHub release, SHA-256, tag `v<version>`; no binaries). Then it builds the web demo and deploys it to the Space.
 
@@ -216,6 +215,18 @@ One-time setup in the GitHub repository (Settings → Secrets and variables → 
 | `HF_TOKEN` | Secret | Hugging Face access token of `speed-brain-ai` with write access |
 | `HF_REPO` | Variable (optional) | Model repository, default `speed-brain-ai/BreachLab` |
 | `HF_SPACE` | Variable (optional) | Space, default `speed-brain-ai/breachlab-demo`; `off` skips the Space |
+| `VT_API_KEY` | Secret (optional) | VirusTotal API key; without it the scan is skipped |
+| `AZURE_SIGN_ENDPOINT`, `AZURE_SIGN_ACCOUNT`, `AZURE_SIGN_PROFILE`, `AZURE_SIGN_PUBLISHER` | Variables (optional) | Azure Artifact Signing account endpoint, account, certificate profile, publisher (certificate CN) |
+| `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` | Secrets (optional) | App registration with the role *Artifact Signing Certificate Profile Signer*; without signing settings the exe stays unsigned |
+
+**Tests** (`.github/workflows/test.yml`) run on every push and pull request and before every release: syntax check, UI test in Chromium (English and German), web demo test and Electron smoke test. Locally:
+
+```
+pip install playwright && python -m playwright install chromium
+python tests/ui_test.py
+node scripts/build-space.js && python tests/space_test.py
+npx electron tests/electron_smoke.js
+```
 
 A failed Hugging Face step can be repeated without a new build: Actions → *publish* → *Run workflow* with the tag. The same by hand (for example from your PC): `python scripts/hf_publish.py --from-github v<version>`.
 
@@ -255,13 +266,13 @@ Links in the demo (download, video, website) come from `web/demo.config.json`. S
 
 If you use BreachLab in your work, teaching, a publication or a workshop, please cite it. GitHub shows the same data under **Cite this repository** (from `CITATION.cff`).
 
-> Loschnig, J. (2026). *BreachLab* (Version 2.7.2) [Computer software]. speedbrain. https://github.com/speed-brain-ai/breachlab
+> Loschnig, J. (2026). *BreachLab* (Version 2.7.3) [Computer software]. speedbrain. https://github.com/speed-brain-ai/breachlab
 
 ```bibtex
 @software{loschnig_breachlab,
   author    = {Loschnig, John},
   title     = {BreachLab},
-  version   = {2.7.2},
+  version   = {2.7.3},
   year      = {2026},
   publisher = {speedbrain},
   license   = {Apache-2.0},

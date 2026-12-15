@@ -1,5 +1,7 @@
-# Dev → prod, step 1: every version tag (v1.2.3) builds the Windows client on a GitHub-hosted runner
-# and attaches it to a DRAFT release: the portable exe, the zip and SHA256SUMS.txt.
+# Dev → prod, step 1: every version tag (v1.2.3) runs the tests (test.yml), then builds the Windows client
+# on a GitHub-hosted runner and attaches it to a DRAFT release: the portable exe, the zip and SHA256SUMS.txt.
+#   - code signing with Azure Artifact Signing when it is set up (scripts/enable-signing.js), otherwise unsigned
+#   - VirusTotal scan of the exe when the secret VT_API_KEY exists; the result goes into the release notes
 # Test the draft, then press "Publish release": publish.yml updates the Hugging Face model card and the web demo.
 name: release
 
@@ -11,8 +13,18 @@ permissions:
   contents: write
 
 jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+
   build-windows:
+    needs: test
     runs-on: windows-latest
+    env:
+      VT_API_KEY: ${{ secrets.VT_API_KEY }}
+      # read by electron-builder when signing is on
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,8 +38,23 @@ jobs:
           if ("v$v" -ne "${{ github.ref_name }}") { throw "Tag ${{ github.ref_name }} does not match version $v in build/release.json" }
       - name: Install (exact versions from package-lock.json)
         run: npm ci --no-audit --no-fund
+      - name: Code signing (Azure Artifact Signing, if set up)
+        id: sign
+        env:
+          AZURE_SIGN_ENDPOINT: ${{ vars.AZURE_SIGN_ENDPOINT }}
+          AZURE_SIGN_ACCOUNT: ${{ vars.AZURE_SIGN_ACCOUNT }}
+          AZURE_SIGN_PROFILE: ${{ vars.AZURE_SIGN_PROFILE }}
+          AZURE_SIGN_PUBLISHER: ${{ vars.AZURE_SIGN_PUBLISHER }}
+        run: node scripts/enable-signing.js
       - name: Build portable exe
         run: npm run dist
+      - name: Check the signatures
+        if: steps.sign.outputs.signed == 'true'
+        shell: pwsh
+        run: |
+          $sig = Get-ChildItem dist -Filter *.exe | Get-AuthenticodeSignature
+          $sig | Format-Table Path, Status, @{n='Signer'; e={$_.SignerCertificate.Subject}} -AutoSize | Out-String -Width 300
+          if ($sig | Where-Object Status -ne 'Valid') { throw 'An exe is not validly signed.' }
       - name: Build the web demo (check only; publish.yml deploys it)
         run: node scripts/build-space.js
       - name: Package exe, zip and checksums
@@ -43,7 +70,15 @@ jobs:
           Compress-Archive -Path $exe, LICENSE, NOTICE, THIRD_PARTY_LICENSES.md -DestinationPath "release/$name-$v-win-x64.zip" -CompressionLevel Optimal
           Get-ChildItem release -File | Sort-Object Name | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Set-Content release/SHA256SUMS.txt -Encoding ascii
           Get-Content release/SHA256SUMS.txt
-          ($rel.releaseNotes | ForEach-Object { "- $_" }) -join "`n" | Set-Content notes.md -Encoding utf8
+          $notes = ($rel.releaseNotes | ForEach-Object { "- $_" }) -join "`n"
+          if ('${{ steps.sign.outputs.signed }}' -ne 'true') { $notes += "`n`nThe exe is not code-signed yet: Windows SmartScreen may ask once (More info, then Run anyway). Check the download against SHA256SUMS.txt." }
+          $notes | Set-Content notes.md -Encoding utf8
+      - name: VirusTotal scan (if VT_API_KEY is set)
+        if: env.VT_API_KEY != ''
+        shell: bash
+        run: |
+          node scripts/virustotal.js --out vt.md release/*-portable.exe
+          cat vt.md >> notes.md
       - name: Draft release
         shell: pwsh
         env:

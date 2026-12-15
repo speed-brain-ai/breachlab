@@ -1,6 +1,6 @@
 # Third-party licenses
 
-npm packages that ship inside BreachLab 2.7.2, generated from package-lock.json by `node scripts/third-party.js`. Their license texts are in the packages themselves (node_modules/<package>/LICENSE). Fonts, the BGE-M3 model and other components are listed in NOTICE.
+npm packages that ship inside BreachLab 2.7.3, generated from package-lock.json by `node scripts/third-party.js`. Their license texts are in the packages themselves (node_modules/<package>/LICENSE). Fonts, the BGE-M3 model and other components are listed in NOTICE.
 
 | Package | Version | License | Source |
 | --- | --- | --- | --- |

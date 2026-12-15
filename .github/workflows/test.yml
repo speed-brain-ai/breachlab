@@ -1,0 +1,48 @@
+# Tests on every push and pull request, and before every release (release.yml runs this workflow first).
+#   - syntax check of all JavaScript files
+#   - UI test: the app in Chromium, English and German (tests/ui_test.py)
+#   - web demo test: the Hugging Face Space build (tests/space_test.py)
+#   - Electron smoke test: the real app with an empty data folder, English and German (tests/electron_smoke.js)
+name: test
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install (exact versions from package-lock.json)
+        run: npm ci --no-audit --no-fund
+      - name: Syntax check
+        run: for f in main.js preload.js src/*.js src/i18n/*.js src/manual/*.js web/*.js scripts/*.js tests/*.js; do node --check "$f" || exit 1; done
+      - name: Install Playwright with Chromium
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: UI test (English and German)
+        run: python tests/ui_test.py
+      - name: Web demo test
+        run: |
+          node scripts/build-space.js
+          python tests/space_test.py
+      - name: Electron smoke test
+        run: |
+          xvfb-run -a npx electron --no-sandbox tests/electron_smoke.js
+          SMOKE_LANG=de xvfb-run -a npx electron --no-sandbox tests/electron_smoke.js
