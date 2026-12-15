@@ -103,7 +103,7 @@
     const b = normalize(data);
     let view = Object.assign({ x: 0, y: 0, z: 1 }, b.view || {});
     let sel = new Set(), tool = 'select', color = '#1e1e1e', width = 1, fill = false, dash = false, both = false;
-    let undo = [], redo = [], dirty = false, saveT = null, saving = null, drag = null, spaceDown = false, editing = null, hover = null, clip = null;
+    let undo = [], redo = [], dirty = false, saveT = null, saving = null, drag = null, spaceDown = false, editing = null, hover = null, clip = null, lastDown = null;
 
     root.classList.add('wb-root'); root.tabIndex = 0;
     root.innerHTML = `<div class="wb-bar">
@@ -227,7 +227,7 @@
       const order = b.items.filter(i => i.type === 'frame').concat(b.items.filter(i => i.type !== 'frame'));
       itemsG.innerHTML = order.map(i => itemSvg(i)).join('');
       drawOverlay();
-      $('.wb-hint').textContent = b.items.length ? '' : L('Pick a tool above: boxes, arrows that connect boxes, sticky notes, text or the pen. Double-click to write into a shape. The AI agents understand the drawing.');
+      $('.wb-hint').textContent = b.items.length ? '' : L('Pick a tool above: boxes, arrows that connect boxes, sticky notes, text or the pen. Double-click a shape, or select it and type, to write into it. The AI agents understand the drawing.');
       root.querySelectorAll('[data-act="undo"]').forEach(x => { x.disabled = !undo.length; });
       root.querySelectorAll('[data-act="redo"]').forEach(x => { x.disabled = !redo.length; });
       root.querySelectorAll('[data-act="delete"]').forEach(x => { x.disabled = !sel.size; });
@@ -305,6 +305,15 @@
       }
       if (tool === 'select') {
         const it = ev.target.closest('[data-id]') ? byId(ev.target.closest('[data-id]').dataset.id) : hitAny(p);
+        // double-click: detected here, because the shapes are drawn anew after each click and the browser's dblclick gets lost
+        const now = Date.now(), last = lastDown; lastDown = { t: now, x: ev.clientX, y: ev.clientY, id: it ? it.id : null };
+        if (last && now - last.t < 450 && Math.hypot(ev.clientX - last.x, ev.clientY - last.y) < 8) {
+          lastDown = null;
+          try { svg.releasePointerCapture(ev.pointerId); } catch (e) { /* not captured */ }
+          // writing starts when the button is released: pressing it moves the focus, which would end the writing at once
+          if (it && it.id === last.id && it.type !== 'pen') { sel = new Set([it.id]); render(); drag = { kind: 'dbl', it }; return; }
+          if (!it && !last.id) { drag = { kind: 'dbl', p }; return; }
+        }
         if (it) {
           if (ev.shiftKey) { if (sel.has(it.id)) sel.delete(it.id); else sel.add(it.id); render(); return; }
           if (!sel.has(it.id)) { sel = new Set([it.id]); render(); }
@@ -397,6 +406,12 @@
       const d = drag; drag = null; canvas.classList.remove('panning');
       try { svg.releasePointerCapture(ev.pointerId); } catch (e) { /* released */ }
       switch (d.kind) {
+        case 'dbl': {
+          commit();
+          if (d.it) { edit(d.it); return; }
+          const t = { id: uid(), type: 'text', x: r2(d.p[0]), y: r2(d.p[1] - 14), w: 40, h: 28, text: '', color, size: 20 };
+          b.items.push(t); sel = new Set([t.id]); render(); edit(t, true); return;
+        }
         case 'pan': b.view = Object.assign({}, view); return;
         case 'move': if (d.moved) changed(); else render(); return;
         case 'marquee': render(); return;
@@ -453,6 +468,7 @@
       else { view.x -= ev.deltaY; applyView(); }
     }, { passive: false });
     svg.addEventListener('dblclick', ev => {
+      if (editing || tool !== 'select') return;
       const p = toWorld(ev.clientX, ev.clientY);
       const el = ev.target.closest('[data-id]'); const it = el ? byId(el.dataset.id) : hitAny(p);
       if (it && it.type !== 'pen') { commit(); sel = new Set([it.id]); render(); edit(it); return; }
@@ -470,13 +486,17 @@
       else { x = it.x * z + view.x; y = it.y * z + view.y; w = it.w * z; h = it.h * z; }
       Object.assign(ta.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px', fontSize: size + 'px', lineHeight: '1.3', color: it.type === 'sticky' ? '#1e1e1e' : (it.color || '#1e1e1e'), textAlign: it.type === 'text' || it.type === 'frame' ? 'left' : 'center', paddingTop: ['rect', 'ellipse', 'diamond', 'sticky'].includes(it.type) ? Math.max(4, h / 2 - size * 0.8) + 'px' : '4px', fontWeight: it.type === 'frame' ? '600' : '400' });
     }
-    function edit(it, fresh) {
+    // typed: the first character when writing started by typing on a selected shape (added at the end of the text)
+    function edit(it, fresh, typed) {
       editing = { it, fresh, before: it.text || '' };
-      ta.value = it.text || ''; ta.classList.remove('hidden');
+      ta.value = (it.text || '') + (typed || ''); ta.classList.remove('hidden');
       placeEditor();
       // hide the drawn text while writing
       const g = itemsG.querySelector(`[data-id="${it.id}"] text`); if (g) g.style.visibility = 'hidden';
-      setTimeout(() => { ta.focus(); ta.select(); }, 0);
+      ta.focus({ preventScroll: true });
+      if (typed) ta.setSelectionRange(ta.value.length, ta.value.length); else ta.select();
+      // the pointer events of the click that started writing must not take the focus back
+      requestAnimationFrame(() => { if (editing && document.activeElement !== ta) ta.focus({ preventScroll: true }); });
     }
     function commitEdit(cancel) {
       if (!editing) return;
@@ -516,6 +536,10 @@
       if (ev.key === 'Delete' || ev.key === 'Backspace') { ev.preventDefault(); del(); return; }
       if (ev.key === 'Escape') { if (sel.size || tool !== 'select') { ev.preventDefault(); sel.clear(); setTool('select'); render(); } return; }
       if (ev.key === 'Enter' && sel.size === 1) { const it = byId([...sel][0]); if (it && it.type !== 'pen') { ev.preventDefault(); commit(); edit(it); } return; }
+      if (sel.size === 1 && ev.key.length === 1 && !ctrl && !ev.altKey && ev.key !== ' ') {
+        const it = byId([...sel][0]);
+        if (it && it.type !== 'pen') { ev.preventDefault(); commit(); edit(it, false, ev.key); return; }
+      }
       if (ev.key === '!' || (ev.shiftKey && ev.code === 'Digit1')) { ev.preventDefault(); fit(); return; }
       if (ev.key.startsWith('Arrow') && sel.size) {
         ev.preventDefault(); const s = ev.shiftKey ? 20 : 2, d = { ArrowLeft: [-s, 0], ArrowRight: [s, 0], ArrowUp: [0, -s], ArrowDown: [0, s] }[ev.key];

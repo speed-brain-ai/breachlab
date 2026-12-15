@@ -816,6 +816,7 @@ window.SB_I18N.de = {
     "Pen: draw freehand (P)": "Stift: freihändig zeichnen (P)",
     "People and DevOps": "Menschen und DevOps",
     "per region, model and deployment type, counted in capacity units (1 unit = 1,000 tokens per minute for standard deployments).": "pro Region, Modell und Deployment-Typ, gezählt in Kapazitätseinheiten (1 Einheit = 1.000 Tokens pro Minute bei Standard-Deployments).",
+    "Pick a tool above: boxes, arrows that connect boxes, sticky notes, text or the pen. Double-click a shape, or select it and type, to write into it. The AI agents understand the drawing.": "Wählen Sie oben ein Werkzeug: Kästen, Pfeile, die Kästen verbinden, Haftnotizen, Text oder den Stift. Doppelklicken Sie eine Form oder markieren Sie sie und tippen Sie los, um hineinzuschreiben. Die KI-Agenten verstehen die Zeichnung.",
     "Pick a tool above: boxes, arrows that connect boxes, sticky notes, text or the pen. Double-click to write into a shape. The AI agents understand the drawing.": "Wählen Sie oben ein Werkzeug: Kästen, Pfeile, die Kästen verbinden, Haftnotizen, Text oder den Stift. Doppelklicken Sie, um in eine Form zu schreiben. Die KI-Agenten verstehen die Zeichnung.",
     "Pick a zoom from the screen size": "Zoom aus der Bildschirmgröße wählen",
     "Pick on map": "Auf der Karte wählen",

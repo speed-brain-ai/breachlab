@@ -8,7 +8,7 @@ authors:
     given-names: "John"
     affiliation: "speedbrain"
     website: "https://speedbrain.ai"
-version: "2.8.0"
+version: "2.8.1"
 date-released: "2026-12-15"
 license: Apache-2.0
 repository-code: "https://github.com/speed-brain-ai/breachlab"

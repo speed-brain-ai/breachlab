@@ -1,11 +1,15 @@
 <p align="center">
-  <img src="docs/images/breachlab-screenshot.png" alt="BreachLab: a hybrid RAG chatbot on the map, the AI judge's verdict in the AI desk and the findings with Replay attack and Fix it" width="100%">
+  <img src="docs/images/breachlab-banner.png" alt="BreachLab" width="100%">
 </p>
-<p align="center"><sub>The AI judge fails a hybrid RAG design: campus users reach Cosmos DB over ExpressRoute past the app, the AI gateway and the firewall. Every finding can be replayed as an attack or fixed with one click.</sub></p>
 
 # BreachLab
 
 **Design it, break it, fix it, before it is real.** BreachLab is a Windows desktop app (Electron) by [speedbrain](https://speedbrain.ai) for designing, simulating and presenting Azure AI solutions, including hybrid connections to the company campus. Forget a firewall, leave storage public or skip MFA, and watch the breach happen. It is built for fast learning, workshops and live demos.
+
+<p align="center">
+  <img src="docs/images/breachlab-screenshot.png" alt="BreachLab: a hybrid RAG chatbot on the map, the AI judge's verdict in the AI desk and the findings with Replay attack and Fix it" width="100%">
+</p>
+<p align="center"><sub>The AI judge fails a hybrid RAG design: campus users reach Cosmos DB over ExpressRoute past the app, the AI gateway and the firewall. Every finding can be replayed as an attack or fixed with one click.</sub></p>
 
 ## Download, web demo and video
 
@@ -280,13 +284,13 @@ Links in the demo (download, video, website) come from `web/demo.config.json`. S
 
 If you use BreachLab in your work, teaching, a publication or a workshop, please cite it. GitHub shows the same data under **Cite this repository** (from `CITATION.cff`).
 
-> Loschnig, J. (2026). *BreachLab* (Version 2.8.0) [Computer software]. speedbrain. https://github.com/speed-brain-ai/breachlab
+> Loschnig, J. (2026). *BreachLab* (Version 2.8.1) [Computer software]. speedbrain. https://github.com/speed-brain-ai/breachlab
 
 ```bibtex
 @software{loschnig_breachlab,
   author    = {Loschnig, John},
   title     = {BreachLab},
-  version   = {2.8.0},
+  version   = {2.8.1},
   year      = {2026},
   publisher = {speedbrain},
   license   = {Apache-2.0},

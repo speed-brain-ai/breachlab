@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
       - name: Check that the tag matches build/release.json
         shell: pwsh
@@ -71,7 +71,10 @@ jobs:
           Get-ChildItem release -File | Sort-Object Name | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Set-Content release/SHA256SUMS.txt -Encoding ascii
           Get-Content release/SHA256SUMS.txt
           $notes = ($rel.releaseNotes | ForEach-Object { "- $_" }) -join "`n"
-          if ('${{ steps.sign.outputs.signed }}' -ne 'true') { $notes += "`n`nThe exe is not code-signed yet: Windows SmartScreen may ask once (More info, then Run anyway). Check the download against SHA256SUMS.txt." }
+          if ('${{ steps.sign.outputs.signed }}' -ne 'true') {
+            # unsigned: explain the SmartScreen warning and how to build from source (build/release-notice.md)
+            $notes += "`n`n" + (Get-Content build/release-notice.md -Raw -Encoding utf8).Replace('{{VERSION}}', $v).Replace('{{TAG}}', '${{ github.ref_name }}')
+          }
           $notes | Set-Content notes.md -Encoding utf8
       - name: VirusTotal scan (if VT_API_KEY is set)
         if: env.VT_API_KEY != ''

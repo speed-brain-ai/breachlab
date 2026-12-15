@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
       - uses: actions/setup-python@v5
         with:
@@ -31,7 +31,9 @@ jobs:
       - name: Install (exact versions from package-lock.json)
         run: npm ci --no-audit --no-fund
       - name: Syntax check
-        run: for f in main.js preload.js src/*.js src/i18n/*.js src/manual/*.js web/*.js scripts/*.js tests/*.js; do node --check "$f" || exit 1; done
+        run: for f in main.js preload.js folders.js extract.js src/*.js src/i18n/*.js src/manual/*.js web/*.js scripts/*.js tests/*.js; do node --check "$f" || exit 1; done
+      - name: Unit tests (AI answers, project files)
+        run: node tests/unit_test.js
       - name: Install Playwright with Chromium
         run: |
           pip install playwright

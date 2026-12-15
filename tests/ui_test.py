@@ -107,6 +107,21 @@ async def run(browser, lang):
     closed = await E("document.querySelector('#banner').classList.contains('hidden')")
     check(f'[{lang}] result banners hide themselves, progress stays, close works', shown and gone and sticky and closed, [shown, gone, sticky, closed])
 
+    # whiteboard: writing into shapes with real mouse and keyboard (double-click, select and type, draw and type)
+    await E("""(() => { const h = document.createElement('div'); h.id = 'wbTest'; h.style.cssText = 'position:fixed;left:0;top:0;width:1100px;height:700px;z-index:999'; document.body.appendChild(h);
+      window.__wb = window.SB.whiteboard.create(h, { name: 'T', items: [{ id: 'r1', type: 'rect', x: 0, y: 0, w: 200, h: 120, text: '' }] }, { save: async () => true }); })()""")
+    await pg.wait_for_timeout(300)
+    c = await E("(() => { const r = document.querySelector('#wbTest [data-id=r1] rect').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()")
+    await pg.mouse.dblclick(c[0], c[1]); await pg.wait_for_timeout(200)
+    await pg.keyboard.type('Chat UI'); await pg.keyboard.press('Escape'); await pg.wait_for_timeout(150)
+    await pg.mouse.click(c[0], c[1]); await pg.wait_for_timeout(600)
+    await pg.keyboard.type('X'); await pg.keyboard.press('Escape'); await pg.wait_for_timeout(150)
+    await pg.click('#wbTest [data-tool=diamond]'); await pg.mouse.move(700, 300); await pg.mouse.down(); await pg.mouse.move(820, 400, steps=4); await pg.mouse.up(); await pg.wait_for_timeout(200)
+    await pg.keyboard.type('Allowed?'); await pg.keyboard.press('Escape'); await pg.wait_for_timeout(150)
+    wb = await E("window.__wb.items().map(i => i.type + ':' + (i.text || ''))")
+    check(f'[{lang}] whiteboard: write by double-click, by typing on a selected shape and after drawing', wb == ['rect:Chat UIX', 'diamond:Allowed?'], wb)
+    await E("window.__wb.destroy(); document.getElementById('wbTest').remove()")
+
     # project folders, notepad and whiteboards belong to the Windows client: the Files tab says so
     await E("window.SB.core.showTab('files'); document.querySelector('#inspector [data-tab=files]').click()"); await pg.wait_for_timeout(300)
     ft = await E("document.querySelector('#tab-files').innerText")
