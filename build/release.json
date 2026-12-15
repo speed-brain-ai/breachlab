@@ -1,7 +1,7 @@
 {
   "_help": "Release info. Edit name, version and contact here. 'npm start' and 'npm run dist' apply it to package.json automatically ('npm run release' does it on its own). Version format: MAJOR.MINOR.PATCH, e.g. 2.1.0 or 2.1.0-beta.1.",
   "productName": "BreachLab",
-  "version": "2.7.1",
+  "version": "2.7.2",
   "releaseDate": "2026-12-15",
   "channel": "stable",
   "author": "John Loschnig",
@@ -10,11 +10,12 @@
   "repository": "https://github.com/speed-brain-ai/breachlab",
   "license": "Apache-2.0",
   "releaseNotes": [
-    "Web demo: the app runs as a static Hugging Face Space (node scripts/build-space.js, scripts/hf_space_deploy.py); simulations work in the browser, AI models, Azure CLI, Git/GitHub and semantic search open a download dialog for the Windows client",
+    "New projects start empty: no example name, customer, description, goals or presets; KPIs, stakeholders, starter decisions, goals and constraints only when 'Start with presets' is ticked",
+    "No map without a project: a template (blueprint or challenge) starts a new project in the wizard with that blueprint chosen; with no project open a start page shows new project, open project, recent projects and templates; changed template tabs of earlier versions are kept as projects",
+    "Web demo: the app runs as a static Hugging Face Space; simulations work in the browser, AI models, Azure CLI, Git/GitHub and semantic search open a download dialog for the Windows client; the 2-minute video plays embedded (YouTube privacy-enhanced mode)",
     "Release pipeline: a version tag builds the zip, the portable exe and SHA256SUMS.txt on GitHub; publishing the release updates the Hugging Face model card (download link and SHA-256) and deploys the web demo",
     "The Windows client is downloaded from GitHub Releases only; Hugging Face links to it (its ClamAV scan marks the large Electron build as unsafe)",
-    "Hugging Face: namespace speed-brain-ai (model card, BGE-M3 copy, Space), account check before uploads, collection, public/private switch and scan reports (scripts/hf_setup.py, hf_scan_status.py, hf_scan_probe.py)",
-    "Third-party license list is built from package-lock.json, so release.ps1 works without node_modules",
-    "README: download, web demo, two-minute video and release pipeline"
+    "Hugging Face: namespace speed-brain-ai (model card, BGE-M3 copy, Space), account check before uploads, collection, public/private switch and scan reports",
+    "Third-party license list is built from package-lock.json, so release.ps1 works without node_modules"
   ]
 }

@@ -7,7 +7,7 @@ What it does not simulate: real network packets, IP addresses, ports, NSG rules 
 The customer-order simulations (GPU, chatbot, ML training) and the deployment timeline are scripted with example numbers. They are for learning and presenting, not for sizing.
 
 ## Quick start
-1. Open a blueprint from **Templates** (top bar, `Ctrl+T`), for example **Hybrid RAG chatbot**. It opens in a new tab; your projects stay untouched. Or start with **Blank canvas** to build from scratch.
+1. Every map belongs to a project. Start a new project from **Templates** (top bar, `Ctrl+T`) or the start page, for example **Hybrid RAG chatbot**: the **New project** wizard opens empty with that blueprint chosen. Enter a name and press **Create project**; it opens in its own tab.
 2. Open the **Use cases** tab on the right and press **▶ Play**: the request runs step by step from the user to the service.
 3. Press **Simulate**: the security check runs, findings appear in the **Findings** tab and attacks are animated.
 4. Double-click a component to see how it works (technical level); switch to **Architecture** for the arc42 document.
@@ -15,7 +15,7 @@ The customer-order simulations (GPU, chatbot, ML training) and the deployment ti
 6. Ask the **Agent** (button in the top bar, `Ctrl+J`) anything about the app or your architecture.
 
 ## Starting from scratch
-Choose **Templates → Blank canvas**, or **File → New project…** and the blank blueprint. Both open in a new tab.
+Choose **File → New project…** (or **New project…** on the start page). The wizard starts empty with the blank blueprint; the project opens in its own tab.
 A good order for a new solution:
 1. Write down the use case first: who uses it and what do they get? (Use cases tab → New use case.)
 2. Place the user (Employees or Internet) and the service that delivers the result (for example App Service + Microsoft Foundry).
@@ -68,7 +68,7 @@ A use case says what the solution delivers to a user: user story, user (start), 
 **Simulate** first sends the request (the focused use case or the shortest path from the employees to the AI service), then runs the rule engine and animates every realistic attack: exposure, breaches and data exfiltration.
 - The score (0–100) is in the status bar; findings are listed by severity in the **Findings** tab. Each finding explains why it matters and often has **Fix**, which changes the map.
 - The rules cover: public endpoints, missing private endpoints and private DNS, uncontrolled egress, firewall without FQDN allow-list, WAF, public IPs; Entra ID, MFA, PIM, device compliance, API keys instead of managed identity, secrets in pipelines; non-EU regions, global deployments, DPIA, EU AI Act register, oversharing, content safety; logs, Sentinel, Defender, backup; policy, budgets, idle GPUs, infrastructure as code, approvals, branch protection, Azure Arc, untrusted MCP tools.
-- The **Challenges** under **Templates** each forget one control, to practise. Each opens in its own tab.
+- The **Challenges** under **Templates** each forget one control, to practise. Each starts a new project with the challenge as blueprint.
 
 ## AI desk
 The AI desk is the one place for every AI question: **Ask AI** in the top bar, `Ctrl+J`, or the **AI** chip in the status bar. You do not have to know which agent to pick.
@@ -92,19 +92,19 @@ Under **Simulate**:
 - **ML training with quality focus**: data validation, training with live loss and accuracy curves and early stopping, confusion matrix, fairness, quality gates and canary rollout. You can inject overfitting, label leakage, class imbalance, drift or label noise; the matching gate fails and explains why.
 Prices and durations are examples and can be edited in the order form. Results are written into the project KPIs.
 
-## Tabs: projects and templates
-Every open project and every opened template has its own tab below the top bar. Switching tabs keeps each tab's map, undo history, zoom position and Agent chat.
-- **Project tab** (folder icon, teal line): your own work. It is saved automatically to the project library.
-- **Template tab** (purple, labelled TEMPLATE): a blueprint or challenge opened from **Templates**. You can change and simulate it freely; nothing is saved to the library. A dot on the tab means it has changes. **Save as project…** (in the Project tab on the right, the tab's right-click menu or `Ctrl+S`) turns it into a project; the template itself stays unchanged.
-- Opening a template that is already open switches to its tab. **Reset to original…** (right-click the tab) loads the template again.
-- Close a tab with **×**, middle-click or `Ctrl+W`. Closing a changed template asks whether to save it as a project or discard the changes. Closing a project tab never deletes the project; it stays in the library.
-- `Ctrl+Tab` / `Ctrl+Shift+Tab` switch tabs; **+** at the end of the tab bar opens a new project, a project from the library or a template.
-- Open tabs come back after a restart, including changes in template tabs.
+## Projects and tabs
+There is no map without a project. Every open project has its own tab below the top bar and is saved automatically to the project library. Switching tabs keeps each tab's map, undo history, zoom position and Agent chat.
+- **New project…** opens an empty wizard: name, customer, description and goals are yours to fill in; presets (KPIs, stakeholders, starter decisions) are added only when you tick them.
+- A **template** (blueprint or challenge from **Templates**) is only the starting point of a new project: it opens the wizard with that blueprint chosen.
+- Close a tab with **×**, middle-click or `Ctrl+W`. Closing a project tab never deletes the project; it stays in the library.
+- With no project open, the **start page** shows: new project, open project, recent projects and the templates. The map comes back with a project.
+- `Ctrl+Tab` / `Ctrl+Shift+Tab` switch tabs; **+** at the end of the tab bar opens a new project or a project from the library.
+- Open tabs come back after a restart. If you closed all tabs, the start page shows.
 - Tabs cannot be switched while a simulation runs (press `Esc` first) or while the Agent applies a plan.
 
 ## Projects and KPIs
 Projects are saved automatically in the library (`%APPDATA%\speedbrain Cloud Simulator\projects`). **Projects** (top bar) or **File → Projects…** lists them with **Open** (or **Show** if it is already open in a tab) and **Delete**; deleting a project closes its tab; deleted projects move to a trash folder and can be recovered there. **Save project as file** and **Import project file** exchange `.sbproj.json` files.
-**Blank canvas = blank architecture**: a project started from **Blank canvas** has no KPIs, stakeholders, decisions, goals or constraints; the arc42 chapters stay empty and each offers **Edit project…** and **Describe with the project agent…**. Projects from a blueprint start with presets (KPIs, typical stakeholders, five starter decisions); the checkbox **Start with presets** in the new-project form switches them on or off.
+**A new project starts empty**: no KPIs, stakeholders, decisions, goals or constraints, whatever blueprint you choose; the arc42 chapters stay empty and each offers **Edit project…** and **Describe with the project agent…**. Tick **Start with presets** in the new-project form to add the blueprint's KPIs, typical stakeholders, five starter decisions, goals and constraints.
 A project holds name, customer, description, goals, KPIs (what the IT solution must achieve), stakeholders (power/interest grid), architecture decisions (ADRs) and constraints, plus the map with its use cases. KPIs show *met* or *missed* after the simulations.
 **Searching projects**: the search field in the project library searches the content of all projects, not only the names: customer, description, goals, constraints, KPIs, stakeholders, decisions, use cases, component names and notes. All words must match; accents do not matter ("grune" finds "Grüne"). Each hit shows where it matched, with the words marked. `Enter` opens the first hit in a tab. The new-project form shows **similar existing projects** while you type the name and description, so nobody starts the same project twice.
 
@@ -194,5 +194,4 @@ The **Windows client** is on GitHub Releases (github.com/speed-brain-ai/breachla
 - **Run with Azure CLI fails**: install the Azure CLI, run `az login`, and set subscription, resource group and location in Settings.
 - **Windows warns when starting the exe**: the exe is not code-signed; choose "More info → Run anyway".
 - **A project is gone**: File → Projects… → Open trash folder; copy the file back into the projects folder.
-- **My changes in a template are gone**: template tabs are not projects. Use **Save as project…** before closing a template you want to keep.
 - **The project I opened from the library did not replace my map**: that is intended; it opens in its own tab. Look at the tab bar.

@@ -1,6 +1,6 @@
-// Tabs: every open project and every opened template lives in its own tab.
-// A project tab is saved automatically to the library. A template tab is a scratch copy:
-// it is never written to the library until the user saves it as a project.
+// Tabs: every open project lives in its own tab and is saved automatically to the library.
+// There is no map without a project: a template is only the starting point of a new project
+// (the new-project wizard opens with it preselected), and with no project open the start page shows.
 // Only the active tab lives in core.S; inactive tabs keep their model, project, undo
 // stack, viewport and agent chat in memory (or are loaded lazily after a restart).
 'use strict';
@@ -158,11 +158,12 @@
     } finally { switching = false; }
   }
 
+  // a template starts a new project: the (empty) wizard opens with it as blueprint
   async function openTemplate(id) {
-    const ex = tabs.find(t => t.kind === 'template' && t.templateId === id);
-    if (ex) return activate(ex.uid);
     const sc = SC().find(x => x.id === id); if (!sc) return false;
-    return openNew(() => { S.project = templateProject(sc); core.loadScenario(id); });
+    core.closeMenus();
+    SB.project.wizard({ blueprint: id });
+    return true;
   }
   async function openProject(id) {
     const ex = tabs.find(t => t.kind === 'project' && t.projectId === id);
@@ -220,11 +221,45 @@
       if (await activate(next.uid, { discardCurrent: true, force: true, quiet: true })) { persist(); return true; }
       i = Math.min(i, tabs.length);   // activate() removed a tab it could not load
     }
-    // the last tab was closed: start with an empty canvas
-    active = null;
-    if (SB.agent) SB.agent.chat.splice(0);
-    await openTemplate('blank');
+    // the last tab was closed: no project, no map, the start page shows
+    showStart();
     return true;
+  }
+  // --------------------------------------------------------------- start page (no project open)
+  function showStart() {
+    SB.project.cancelAutosave();
+    tabs = []; active = null;
+    if (SB.agent) SB.agent.chat.splice(0);
+    resetFocus();
+    core.loadScenario('blank');   // an empty model, so nothing stale can be edited or saved
+    S.project = null;
+    S.scenario = { name: '', description: '' };
+    SB.project.renderTab();
+    bus.emit('project:changed');
+    render(); persist();
+  }
+  async function renderStart() {
+    const el = $('#startPage'); if (!el) return;
+    const T = (x, v) => (SB.i18n ? SB.i18n.t(x, v) : x);
+    const bps = SC().filter(sc => sc.group !== 'Challenges' && sc.id !== 'blank');
+    el.innerHTML = `<div class="start-inner">
+        <div class="start-head"><span class="brand-mark">🧠</span><div><h1>${esc(SB.appName ? SB.appName() : 'BreachLab')}</h1><div class="muted">${esc(T('Every map belongs to a project. Create one or open one from the library.'))}</div></div></div>
+        <div class="start-actions"><button class="primary" id="startNew">${esc(T('New project…'))}</button><button id="startOpen">${esc(T('Open project…'))}</button></div>
+        <div class="start-cols">
+          <div><div class="section-title">${esc(T('Recent projects'))}</div><div id="startRecent" class="start-list"><div class="muted">…</div></div></div>
+          <div><div class="section-title">${esc(T('New project from a template'))}</div><div class="start-list">${bps.map(sc => `<button class="start-item" data-start-tpl="${esc(sc.id)}"><b>${esc(T(sc.name))}</b><small>${esc(T(sc.description))}</small></button>`).join('')}</div></div>
+        </div>
+      </div>`;
+    $('#startNew').onclick = () => SB.project.wizard();
+    $('#startOpen').onclick = () => SB.project.libraryDialog();
+    el.querySelectorAll('[data-start-tpl]').forEach(b => b.onclick = () => openTemplate(b.dataset.startTpl));
+    let list = [];
+    try { list = (await SB.host.projectsList()).slice(0, 8); } catch (e) { list = []; }
+    const box = $('#startRecent'); if (!box || tabs.length) return;
+    box.innerHTML = list.length
+      ? list.map(p => `<button class="start-item" data-start-open="${esc(p.id)}"><b>${esc(p.name)}</b><small>${esc([p.customer, p.updatedAt ? new Date(p.updatedAt).toLocaleDateString() : ''].filter(Boolean).join(' · '))}</small></button>`).join('')
+      : `<div class="muted">${esc(T('No projects yet.'))}</div>`;
+    box.querySelectorAll('[data-start-open]').forEach(b => b.onclick = () => openProject(b.dataset.startOpen));
   }
   async function closeOthers(uid) {
     if (!(await activate(uid))) return;
@@ -299,6 +334,8 @@
   // --------------------------------------------------------------- tab strip
   function render() {
     const host = $('#tabList'); if (!host) return;
+    const none = !tabs.length;
+    if (document.body.classList.contains('no-project') !== none) { document.body.classList.toggle('no-project', none); if (none) renderStart(); }
     host.innerHTML = tabs.map(t => {
       const on = t.uid === active, d = isDirty(t), tpl = t.kind === 'template';
       const title = on && S.project ? S.project.name : t.title;
@@ -314,13 +351,12 @@
   function menuHtml(withProjects) {
     const groups = {};
     SC().forEach(sc => { const g = sc.group || 'Blueprints'; (groups[g] = groups[g] || []).push(sc); });
-    const open = new Set(tabs.filter(t => t.kind === 'template').map(t => t.templateId));
     const short = s => { s = SB.i18n ? SB.i18n.t(s) : s; return s.length > 100 ? s.slice(0, 98).replace(/\s+\S*$/, '') + '…' : s; };
     let h = withProjects ? `<button data-act="new">New project…<small>your own project, saved automatically</small></button><button data-act="projects">Open project…<small>from the project library</small></button><hr>` : '';
-    h += `<div class="menu-note">Templates open in a new tab. Your projects stay untouched.</div>`;
+    h += `<div class="menu-note">A template is the starting point of a new project.</div>`;
     ['Start', 'Blueprints', 'Challenges'].concat(Object.keys(groups).filter(g => !['Start', 'Blueprints', 'Challenges'].includes(g))).forEach(g => {
       if (!groups[g]) return;
-      h += `<div class="menu-group">${esc(g)}</div>` + groups[g].map(sc => `<button data-tpl="${esc(sc.id)}"><span>${esc(sc.name)}${open.has(sc.id) ? ' <span class="status open">open</span>' : ''}</span><small>${esc(short(sc.description))}</small></button>`).join('');
+      h += `<div class="menu-group">${esc(g)}</div>` + groups[g].map(sc => `<button data-tpl="${esc(sc.id)}"><span>${esc(sc.name)}</span><small>${esc(short(sc.description))}</small></button>`).join('');
     });
     return h;
   }
@@ -411,6 +447,19 @@
   async function restoreSession() {
     let sess = null;
     try { sess = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { sess = null; }
+    if (sess && Array.isArray(sess.tabs)) {
+      // template tabs of earlier versions: changed ones are kept as projects, unchanged ones are dropped
+      for (const o of sess.tabs) {
+        if (!o || o.kind === 'project') continue;
+        if (o.dirty && o.snap && o.snap.project && o.snap.model) {
+          const p = Object.assign({}, o.snap.project); delete p.transient; delete p.templateId;
+          p.updatedAt = p.updatedAt || new Date().toISOString(); p.createdAt = p.createdAt || p.updatedAt;
+          try { await SB.host.projectsSave({ project: p, model: o.snap.model }); Object.assign(o, { kind: 'project', projectId: p.id }); } catch (e) { /* dropped */ }
+        }
+      }
+      sess.tabs = sess.tabs.filter(o => o && o.kind === 'project' && o.projectId);
+      if (!sess.tabs.length) return false;   // all tabs were closed last time: start page
+    }
     if (sess && Array.isArray(sess.tabs) && sess.tabs.length) {
       const seen = new Set();
       tabs = sess.tabs.filter(o => {
@@ -446,6 +495,6 @@
     list: () => tabs.map(t => ({ uid: t.uid, kind: t.kind, projectId: t.projectId, templateId: t.templateId, title: t.uid === active && S.project ? S.project.name : t.title, active: t.uid === active, dirty: isDirty(t), loaded: t.loaded || t.uid === active })),
     active: () => active, current: () => cur(),
     openProjectIds: () => tabs.filter(t => t.kind === 'project' && t.projectId).map(t => t.projectId),
-    activate, openNew, openTemplate, openProject, openBundle, close, closeOthers, forgetProject, saveAsProject, resetTemplate, restore: restoreSession, persistNow, isDirty, step
+    activate, openNew, openTemplate, openProject, openBundle, close, closeOthers, forgetProject, saveAsProject, resetTemplate, restore: restoreSession, showStart, persistNow, isDirty, step
   };
 })();

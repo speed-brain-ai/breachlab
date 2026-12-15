@@ -20,3 +20,4 @@ html.has-demobar body.present #main { top: 90px; }
 .modal-card.demo-video-card { width: min(1040px, 94vw); max-width: none; }
 .demo-video-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 10px; overflow: hidden; }
 .demo-video-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+html.has-demobar #startPage { top: 124px; }

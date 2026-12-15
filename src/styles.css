@@ -692,3 +692,20 @@ svg.wf .wf-more { font-size: 11px; fill: var(--mutedfg); }
 .req-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 18px; margin-top: 10px; }
 .req-pick label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .req-pick .num { color: var(--mutedfg); min-width: 28px; }
+
+/* start page: no project open, so no map */
+#startPage { display: none; position: absolute; top: 90px; bottom: 28px; left: 0; right: 0; overflow: auto; background: var(--bg); z-index: 8; }
+body.no-project #startPage { display: block; }
+body.no-project #main, body.no-project #statusbar .score, body.no-project #verdict, body.no-project #sevCounts, body.no-project #levelSeg, body.no-project #viewSeg, body.no-project #topbar > .group, body.no-project #mapBtn { display: none !important; }
+.start-inner { max-width: 1080px; margin: 0 auto; padding: 48px 32px; }
+.start-head { display: flex; gap: 16px; align-items: center; margin-bottom: 26px; }
+.start-head .brand-mark { font-size: 40px; }
+.start-head h1 { margin: 0 0 4px; font-family: var(--serif); font-weight: 600; font-size: 32px; }
+.start-actions { display: flex; gap: 10px; margin-bottom: 34px; }
+.start-actions button { padding: 10px 18px; font-size: 14px; }
+.start-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 34px; }
+.start-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.start-item { width: 100%; white-space: normal; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; padding: 10px 12px; background: var(--card); border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
+.start-item:hover { border-color: var(--primary); }
+.start-item small { color: var(--mutedfg); line-height: 1.4; }
+@media (max-width: 860px) { .start-cols { grid-template-columns: 1fr; } }

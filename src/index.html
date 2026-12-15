@@ -24,7 +24,7 @@
     <button data-view="topology" class="on" title="Topology view">Topology</button>
     <button data-view="layered" title="Layered bottom-up view (L)">Layered</button>
   </div>
-  <div class="dd"><button data-menu="tpl" id="tplBtn" title="Open a blueprint or challenge in a new tab (Ctrl+T). Your projects stay untouched.">Templates ▾</button><div class="menu tpl-menu" id="menu-tpl"></div></div>
+  <div class="dd"><button data-menu="tpl" id="tplBtn" title="Start a new project from a blueprint or challenge (Ctrl+T)">Templates ▾</button><div class="menu tpl-menu" id="menu-tpl"></div></div>
   <div class="group">
     <div class="dd"><button data-menu="sim" class="primary">Simulate ▾</button>
       <div class="menu" id="menu-sim">
@@ -78,8 +78,9 @@
     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
   </button>
 </header>
-<nav id="tabbar" aria-label="Open projects and templates"><div id="tabList" role="tablist"></div><div class="dd"><button data-menu="newtab" id="tabNew" title="New tab: project or template">+</button><div class="menu tpl-menu" id="menu-newtab"></div></div></nav>
+<nav id="tabbar" aria-label="Open projects"><div id="tabList" role="tablist"></div><div class="dd"><button data-menu="newtab" id="tabNew" title="New project or open a project">+</button><div class="menu tpl-menu" id="menu-newtab"></div></div></nav>
 
+<section id="startPage" aria-label="Start"></section>
 <main id="main">
   <aside id="palette">
     <input id="paletteSearch" type="search" placeholder="Search Azure + hybrid services…">

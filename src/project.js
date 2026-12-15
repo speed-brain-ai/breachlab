@@ -74,7 +74,7 @@
     const presets = o.presets != null ? !!o.presets : bp !== 'blank';
     const kpis = presets ? KPI_PRESETS.common.concat(KPI_PRESETS[bp] || []).map(k => Object.assign({ id: uid(), unit: METRICS[k.metric] ? METRICS[k.metric].unit : '', actual: null, status: 'open' }, k)) : [];
     return {
-      id: uid(), name: o.name || 'New AI solution', customer: o.customer || (presets ? 'Contoso AG' : ''), description: o.description || '',
+      id: uid(), name: o.name || 'New project', customer: o.customer || '', description: o.description || '',
       blueprint: bp, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
       goals: o.goals || (presets ? ['Employees get trustworthy AI assistance on company data', 'All data stays in the EU and on private networks', 'The environment can be rebuilt from code in under an hour'] : []),
       constraints: o.constraints || (presets ? ['Microsoft Azure, EU regions only', 'Existing campus connectivity via ExpressRoute', 'Entra ID as the only identity provider', 'EU AI Act and GDPR apply'] : []),
@@ -223,7 +223,7 @@
         else if (wasCurrent) {
           const rest = (await window.SB.host.projectsList());
           if (rest.length) applyBundle(await window.SB.host.projectsLoad(rest[0].id));
-          else { S.project = newProject({ name: 'New AI solution', blueprint: 'baseline' }); core.loadScenario('blank'); touch(); }
+          else { S.project = newProject({ name: newName(), blueprint: 'blank', presets: false }); core.loadScenario('blank'); touch(); }
           await saveNow();
         }
         bus.emit('project:deleted', id);
@@ -233,19 +233,15 @@
   }
 
   // --------------------------------------------------------------- wizard: new project
-  const WIZ_DEFAULT = {
-    name: 'AI assistant for engineering', customer: 'Contoso AG, Engineering',
-    description: 'Engineers ask questions about internal standards, test reports and SAP data in Teams; answers cite their sources and respect document permissions.',
-    blueprint: 'hybrid-chatbot',
-    goals: ['Employees get trustworthy AI assistance on company data', 'All data stays in the EU and on private networks', 'The environment can be rebuilt from code in under an hour'],
-    repoMode: 'none', repoName: 'ai-assistant-engineering', extras: null
-  };
+  // a new project starts empty: no example name, customer, description, goals or presets
+  const WIZ_DEFAULT = { name: '', customer: '', description: '', blueprint: 'blank', goals: [], repoMode: 'none', repoName: '', extras: null, presets: false };
+  const newName = () => (window.SB.i18n ? window.SB.i18n.t('New project') : 'New project');
   // state: values to show (after the project agent); without state the wizard starts fresh
   function wizard(state) {
     if (state && (typeof state !== 'object' || state instanceof Event)) state = null;   // called as a click handler
     if (!state || !state.keepAgent) { if (window.SB.projectAgent) window.SB.projectAgent.forgetWizard(); }
     const st = Object.assign({}, WIZ_DEFAULT, state || {});
-    const bps = window.Scenarios.SCENARIOS.filter(s => s.group !== 'Challenges');
+    const bps = window.Scenarios.SCENARIOS.filter(s => s.group !== 'Challenges' || s.id === st.blueprint);   // a challenge only when chosen from Templates
     const x = st.extras || {};
     const n = (k, one, many) => (x[k] || []).length ? `${x[k].length} ${x[k].length === 1 ? one : many}` : '';
     const extrasLine = [n('kpis', 'KPI', 'KPIs'), n('stakeholders', 'stakeholder', 'stakeholders'), n('constraints', 'constraint', 'constraints'), n('adrs', 'proposed decision', 'proposed decisions')].filter(Boolean).join(', ');
@@ -271,18 +267,14 @@
       <div class="actions"><button id="w-cancel">Cancel</button><button id="w-create" class="primary">Create project</button></div>`;
     let bp = st.blueprint;
     $('#w-repo').value = st.repoMode;
-    // blank canvas = blank project: no presets unless ticked; the example goals go too
-    let presetsTouched = st.presets != null;
-    $('#w-presets').checked = st.presets != null ? st.presets : bp !== 'blank';
+    // presets only when ticked, whatever blueprint is chosen
+    $('#w-presets').checked = !!st.presets;
     const presetHint = () => { $('#w-presets-hint').textContent = $('#w-presets').checked ? 'Everything can be edited or removed afterwards in the Project tab.' : 'The project starts empty: the architecture shows its chapters with hints how to fill them. Add goals, KPIs, stakeholders and decisions in the Project tab or with the project agent.'; };
     presetHint();
-    $('#w-presets').onchange = () => { presetsTouched = true; presetHint(); };
-    const collect = () => Object.assign({}, st, { name: $('#w-name').value.trim(), customer: $('#w-cust').value.trim(), description: $('#w-desc').value.trim(), blueprint: bp, goals: $('#w-goals').value.split('\n').map(v => v.trim()).filter(Boolean), repoMode: $('#w-repo').value, repoName: $('#w-repname').value.trim(), presets: presetsTouched ? $('#w-presets').checked : null });
-    const exampleGoals = WIZ_DEFAULT.goals.join('\n');
+    $('#w-presets').onchange = presetHint;
+    const collect = () => Object.assign({}, st, { name: $('#w-name').value.trim(), customer: $('#w-cust').value.trim(), description: $('#w-desc').value.trim(), blueprint: bp, goals: $('#w-goals').value.split('\n').map(v => v.trim()).filter(Boolean), repoMode: $('#w-repo').value, repoName: $('#w-repname').value.trim(), presets: $('#w-presets').checked });
     $$('#w-bps .order-card').forEach(c => c.onclick = () => {
       $$('#w-bps .order-card').forEach(v => v.classList.remove('on')); c.classList.add('on'); bp = c.dataset.bp;
-      if (!presetsTouched) { $('#w-presets').checked = bp !== 'blank'; presetHint(); }
-      if (bp === 'blank' && $('#w-goals').value.trim() === exampleGoals) $('#w-goals').value = '';
     });
     $('#w-name').oninput = () => { $('#w-repname').value = slug($('#w-name').value); similar(); };
     $('#w-desc').oninput = similar;
@@ -306,7 +298,7 @@
     $('#w-create').onclick = async () => {
       const v = collect();
       const presets = $('#w-presets').checked;
-      const p = newProject({ name: v.name, customer: v.customer, description: v.description, blueprint: bp, goals: v.goals, presets });
+      const p = newProject({ name: v.name || newName(), customer: v.customer, description: v.description, blueprint: bp, goals: presets && !v.goals.length ? null : v.goals, presets });
       p.repo.mode = v.repoMode; p.repo.name = slug(v.repoName || p.name);
       if (v.extras && window.SB.projectAgent) window.SB.projectAgent.upsertExtras(p, v.extras);
       if (window.SB.projectAgent) window.SB.projectAgent.forgetWizard();
