@@ -34,6 +34,10 @@ const boot = '<script src="theme-boot.js"></script>';
 if (!html.includes(boot)) throw new Error('index.html: theme-boot.js not found');
 html = html.replace(boot, `${boot}\n<script src="web/release.js"></script>\n<script src="web/web-host.js"></script>\n<link rel="stylesheet" href="web/demo.css">`);
 html = html.replace('</body>', '<script src="web/demo.js"></script>\n</body>');
+// the web demo embeds the video from YouTube (privacy-enhanced mode); the desktop app keeps its strict policy
+const csp = "script-src 'self'\">";
+if (!html.includes(csp)) throw new Error('index.html: Content-Security-Policy not found');
+html = html.replace(csp, "script-src 'self'; frame-src https://www.youtube-nocookie.com\">");
 html = html.replace(/<title>[^<]*<\/title>/, `<title>${rel.productName} · web demo · speedbrain.ai</title>`);
 html = html.replace('</title>', '</title>\n<link rel="icon" type="image/png" href="favicon.png">');
 fs.copyFileSync(path.join(root, 'build', 'icon.png'), path.join(out, 'favicon.png'));
