@@ -43,12 +43,13 @@
     const name = info.productName || window.SB.appName();
     const { qr, more } = links(info);
     const year = (info.releaseDate || '').slice(0, 4) || new Date().getFullYear();
-    const lic = info.license ? `License: ${esc(info.license)}` : 'License: not defined yet';
+    const L = (x, v) => (window.SB.i18n ? window.SB.i18n.t(x, v) : x);
+    const lic = info.license ? `${L('License')}: ${esc(info.license)}` : L('License: not defined yet');
     $('#modalCard').className = 'modal-card wide';
     $('#modalCard').innerHTML = `<div class="about-head"><span class="big">🧠</span><div><div class="about-name">${wordmark(name)}</div>
       <div class="muted">Version ${esc(info.version)}${info.channel && info.channel !== 'stable' ? ' (' + esc(info.channel) + ')' : ''}${info.releaseDate ? ' · released ' + esc(info.releaseDate) : ''} · Electron ${esc(info.electron)} · Chromium ${esc(info.chrome)} · Node ${esc(info.node)} · ${esc(info.platform)}</div></div></div>
       <p style="line-height:1.6;margin:14px 0 4px">Design, layer, attack-simulate and document Azure and hybrid AI architectures: arc42, logical and technical levels, customer order simulations, Bicep deployment stacks and LLM validation.</p>
-      <p class="muted" style="margin:0">© ${esc(year)} ${esc(info.author || 'John Loschnig')} · ${lic}${info.licenseText ? ' · <button class="linkbtn" id="ab-lic">view</button>' : ''} · Fonts: IBM Plex Sans and Literata (SIL Open Font License)</p>
+      <p class="muted" style="margin:0">© ${esc(year)} ${esc(info.author || 'John Loschnig')} · ${lic}${info.licenseText ? ` · <button class="linkbtn" id="ab-lic">${L('view')}</button>` : ''} · ${L('Fonts')}: IBM Plex Sans, Literata, Inter, Source Sans 3, Atkinson Hyperlegible (SIL Open Font License)</p>
       ${info.releaseNotes && info.releaseNotes.length ? `<details style="margin-top:10px"><summary class="muted" style="cursor:pointer">What's new in ${esc(info.version)}</summary><ul style="margin:6px 0 0;line-height:1.6">${info.releaseNotes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></details>` : ''}
       <div class="section-title">Contact</div>
       ${info.email ? `<div class="mailrow">✉ <button class="linkbtn" data-url="mailto:${esc(info.email)}">${esc(info.email)}</button> <button class="ghost" id="ab-copy" title="Copy e-mail address">copy</button></div>` : ''}

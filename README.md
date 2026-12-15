@@ -23,11 +23,35 @@ Press `M` (or the layers button) to switch the **level map** on and off. It show
 * **Dynamic labels**: names wrap onto two lines instead of being cut off; from 130 % zoom the service type appears under each icon.
 * **Wider text**: drag the edges of the left and right panels (double-click resets); documents use up to 1,600 px.
 
-## Agent and handbook
+## AI desk and handbook
 
-* **Agent** (top bar, `Ctrl+J`): chat assistant. It answers questions about the app from the built-in handbook (small RAG: keyword ranking plus BGE-M3 embeddings when semantic search is on) and shows which handbook sections it used, explains Azure services and your architecture, works out use cases with you and builds them step by step on the map (as a plan you apply; every step can be undone), and writes arc42 content (goals, constraints, stakeholders, decisions) and technical notes. Right-click a component → **Ask the agent about it**.
-* Needs an AI provider (Settings → AI): an API key for Anthropic or OpenAI, or a model deployment in your own Azure subscription (Azure OpenAI with your Entra ID sign-in, no key stored; set it up in *Deploy → Check Azure connection…*). Without one it answers from the handbook.
+One place for every AI question: **Ask AI** in the top bar, `Ctrl+J`, or the **AI** chip in the status bar.
+
+* **Reception**: the desk sees where you are (architecture, logical or technical level, the selected component, the last simulation) and opens with the fitting question and suggestions. When you describe your problem, it hands you to the specialist whose system context fits; a line shows who answers and why, and **Not right?** sends the question to another specialist. The selector in the header fixes one specialist by hand.
+* **Specialists**:
+  * **App guide**: how BreachLab works (handbook RAG: keyword ranking plus BGE-M3 embeddings when semantic search is on), explains your map, works out use cases and builds them on the map as a plan you apply step by step (every step can be undone).
+  * **Project agent**: purpose, users, data, goals, measurable KPIs, stakeholders, constraints; the changes appear as a draft card you review before anything is applied.
+  * **Architecture consultant**: application, model hosting, network security, data and GDPR, cost, with recommendations and actions.
+  * **Simulation judge**: validates the map; without a model it runs the local rule engine.
+* Routing runs locally first (keywords in English and German plus where you are); only unclear questions go to a small LLM router.
+* Needs an AI provider (Settings → AI): an API key for Anthropic or OpenAI, or a model deployment in your own Azure subscription (Azure OpenAI with your Entra ID sign-in, no key stored; set it up in *Deploy → Check Azure connection…*). Without one, the desk answers from the handbook and built-in playbooks.
+* Right-click a component → **Ask the agent about it**.
 * **Handbook** (`F1`, Help → Handbook): user manual with search; it is also part of `Ctrl+K`. Source: `src/manual/handbook.md` (turned into `handbook.js` by `npm start` / `npm run dist`).
+
+## Settings: appearance, language, AI status
+
+* **Themes**: *Dark · Business* (default), *Light*, *Light · high transparency* (translucent panels) and *Presentation · Live* (high contrast, larger text for projectors). The cards preview live; Cancel restores the previous look.
+* **Fonts**: IBM Plex Sans (default), Inter, Source Sans 3, Atkinson Hyperlegible, Segoe UI or the system font; headings in Literata or the text font. All fonts ship with the app (SIL Open Font License).
+* **Language**: English and German (Polish, Ukrainian and Chinese are planned). The window reloads to switch; open tabs stay. In this version generated documents (arc42, technical sheets, exports), the handbook, security findings and simulation steps stay in English. The German dictionary is `src/i18n/de.js` (English text as key).
+* **AI status**: a card at the top of Settings → AI shows provider, model, how the key is stored (encrypted, or Entra ID without a key) and the last test. **Test connection** shows the result right there (answer time or the error with a hint). The **AI** chip in the status bar shows the same state on every screen.
+* **Splash window** while the app starts.
+
+## Map editing: select, organize
+
+* **Select several**: drag a frame on empty space or a container body, `Ctrl+A` for everything, `Ctrl`/`Shift` + click to add or remove one. Drag any selected object to move the group, arrow keys nudge it, `Del` deletes it in one undo step. **Space + drag** or the middle mouse button pans.
+* **Organize view** (`O`, the **⇶ Organize** button, View menu, or "organize the map" in the AI desk): sorts the components into a logical left-to-right flow (users → campus → edge → application → AI → private endpoints → data), identity above, operations, governance and DevOps below. Containers are kept and resized to their content; the order inside each column is chosen to reduce crossings (`src/organize.js`). With an AI provider the agent assigns the stage of every component, custom boxes included, and describes the flow; without one the catalog rules decide. The result reports crossings before and after; `Ctrl+Z` restores the previous layout.
+* **Technical workflow**: the Technical level opens with the request flow of a use case as technical steps (key settings, connection type, identity and secrets, logging); **Components** shows the cards as before.
+* **Required arc42 chapters**: each project marks the chapters it must fill; the architecture view shows which are complete and what is missing, the repository arc42 document lists them.
 
 ## Use cases: what the solution delivers
 
@@ -77,10 +101,16 @@ Every open project and every opened template has its own closable tab below the 
 
 ## Projects
 
-* **New project wizard**: name, customer, start from a blueprint, KPIs ("what the IT solution must achieve"), stakeholders, ADRs and constraints. You can edit all of it later in Project → Edit.
+* **New project wizard**: name, customer, start from a blueprint, KPIs ("what the IT solution must achieve"), stakeholders, ADRs and constraints. You can edit all of it later in Project → Edit. While you type, it shows similar existing projects.
+* **Project agent** (*✦ Describe with the agent…* in the new-project form and in the Project tab, or AI → Project agent…): a conversation with its own system context, specialised on requirements for Azure AI solutions in the EU. It asks about purpose and users, data and sensitivity, goals, measurable KPIs (linked to simulation metrics where they fit), stakeholders, constraints, quality goals, GDPR and the EU AI Act risk class, and fills a draft with open questions. You tick which parts go into the form or the project; nothing changes before. Without an AI provider it walks through the standard questions.
+* **Project search**: the project library searches the content of all projects (customer, goals, KPIs, stakeholders, decisions, use cases, components, notes), accent-insensitive, with the matching text shown.
 * **KPIs are measured**: every simulation writes its metrics into the project, for example security score, GPU lead time, p95 latency, groundedness, cost per 1,000 conversations, macro F1, fairness gap and rebuild time. Each KPI shows *met* / *missed*.
 * **Git repository as the source of truth**: *Project → Create repository* writes arc42, ADRs, technical sheets, KPIs, mind map, PNG, optional PowerPoint, Bicep and scripts, plus a GitHub Actions workflow (OIDC). It can create a local git repo (`git init` + commit), a GitHub repo (personal token in Settings, encrypted with Windows DPAPI), or both. Running it again commits only what changed.
 * **Project library**: every project is saved automatically in `%APPDATA%\speedbrain Cloud Simulator\projects`. **Projects** (top bar) or File → Projects… lists them with **Open** (each in its own tab) and **Delete** (closes its tab); deleted projects move to `projects\.trash` and can be recovered from there. Projects can still be exported and imported as `.sbproj.json` files.
+
+## Blank canvas = blank architecture
+
+A new project from **Blank canvas** starts empty: no KPIs, stakeholders, ADRs, goals or constraints, so the arc42 view shows only the chapters, each with **Edit project…** and **Describe with the project agent…**. Blueprints start with presets (KPIs, typical stakeholders, five starter decisions); the checkbox *Start with presets* in the wizard switches them on or off for any start.
 
 ## Blueprints and challenges
 
@@ -113,13 +143,12 @@ For ML you can inject *overfitting, label leakage, class imbalance, drift or lab
 * Simulated deploy / destroy / rebuild with a timeline, or **run with Azure CLI** (requires `az login`). Run *Deploy → Check Azure connection…* first: it checks sign-in, subscription, permissions, resource providers and quota, and fills in the deployment settings. Deploy and destroy ask for confirmation in a native dialog.
 * Review SKUs, model versions and API versions before production use.
 
-## AI advisor and judge
+## AI keys and the judge
 
-Settings take an API key for Anthropic, OpenAI or Azure OpenAI, encrypted with DPAPI. The key is never written to project files.
+Settings take an API key for Anthropic, OpenAI or Azure OpenAI, encrypted with Windows (DPAPI). The key is never written to project files or shown to the window.
 
-* **Advisor** (application, model hosting, network security, data, cost): it gives recommendations and actions you can apply with one click. Without a key it uses an offline playbook.
-* **AI validate**: the LLM judges the map (pass/fail, findings, attack paths) and the app animates the result.
-* **AI command**: "add Azure Firewall between the agent and the internet" → animated edit.
+* **AI validate** (top bar): the LLM judges the map (pass/fail, findings, attack paths), the app animates the result and the verdict appears in the AI desk.
+* The architecture consultant and the project agent work through the AI desk (see above); without a key the consultant uses offline playbooks.
 
 ## Export
 
@@ -149,11 +178,55 @@ All release data lives in **`build/release.json`**: app name (`productName`), `v
 
 Settings and stored keys stay in `%APPDATA%\speedbrain Cloud Simulator` (the folder name of the first releases), even after a rename.
 
-**`LICENSE`** is an empty template. Put the license text there and its short name (for example `MIT`, `Apache-2.0` or `Proprietary`) into `license` in `build/release.json`. The About dialog then shows it with a "view" link.
+**License**: BreachLab is licensed under the **Apache License 2.0** (`LICENSE`, `NOTICE`). The models keep their own licenses: BGE-M3 (BAAI) is MIT; models used through an API (Anthropic, OpenAI, Azure OpenAI) are governed by the provider's terms. Bundled libraries and fonts are listed in `THIRD_PARTY_LICENSES.md` (`npm run third-party` regenerates it).
+
+## Release process (git tag per version)
+
+Every release gets a git tag with its version number, `v<version>` from `build/release.json`:
+
+```
+.\scripts\release.ps1            # checks the tag is new, commits, tags v2.6.0 with the release notes, pushes branch and tag
+.\scripts\release.ps1 -NoPush    # commit and tag only
+```
+
+The tag starts the GitHub workflow `.github/workflows/release.yml`: it checks that the tag matches `release.json`, builds the portable exe on Windows and creates a **draft** GitHub release with the exe and its SHA-256. You publish the draft after your test.
+
+## Hugging Face
+
+After a version has passed the final test:
+
+```
+pip install -U huggingface_hub
+hf auth login
+python scripts/hf_publish.py         # zips the exe with LICENSE, NOTICE and THIRD_PARTY_LICENSES.md and uploads it to John-creative/BreachLab (releases/v<version>/)
+python scripts/hf_mirror_bge.py      # copies the BGE-M3 ONNX files (tokenizer + quantized model, MIT) to John-creative/bge-m3-onnx
+```
+
+The app loads BGE-M3 from **`John-creative/bge-m3-onnx`** (Settings → Search and data → model source) and falls back to `Xenova/bge-m3` while that copy does not exist yet.
 
 ## Keyboard
 
-`Ctrl+T` templates · `Ctrl+W` close tab · `Ctrl+Tab` next tab · `Ctrl+K` search · `Ctrl+J` agent · `F1` handbook · `P` presentation mode · `M` level map · `L` layered view · `F` fit · `Del` delete · `Ctrl+Z / Ctrl+Y` undo/redo · `Ctrl+S` save · `Ctrl+O` import project file · `Ctrl +/−/0` UI zoom · right-click icon menu · `Esc` stop animation.
+`Ctrl+T` templates · `Ctrl+W` close tab · `Ctrl+Tab` next tab · `Ctrl+K` search · `Ctrl+J` AI desk · `F1` handbook · `P` presentation mode · `M` level map · `L` layered view · `F` fit · `O` organize · `Ctrl+A` select all · `Space`+drag pan · `Del` delete · `Ctrl+Z / Ctrl+Y` undo/redo · `Ctrl+S` save · `Ctrl+O` import project file · `Ctrl +/−/0` UI zoom · right-click icon menu · `Esc` stop animation.
+
+## How to cite
+
+If you use BreachLab in your work, teaching, a publication or a workshop, please cite it. GitHub shows the same data under **Cite this repository** (from `CITATION.cff`).
+
+> Loschnig, J. (2026). *BreachLab* (Version 2.7.0) [Computer software]. speedbrain. https://github.com/speed-brain-ai/breachlab
+
+```bibtex
+@software{loschnig_breachlab,
+  author    = {Loschnig, John},
+  title     = {BreachLab},
+  version   = {2.7.0},
+  year      = {2026},
+  publisher = {speedbrain},
+  license   = {Apache-2.0},
+  url       = {https://github.com/speed-brain-ai/breachlab}
+}
+```
+
+`npm run release` keeps the version and date in `CITATION.cff` and in this section in step with `build/release.json`.
 
 ## About
 

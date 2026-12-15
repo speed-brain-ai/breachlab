@@ -1,0 +1,32 @@
+BreachLab
+Copyright 2026 John Loschnig, speedbrain (https://speedbrain.ai)
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party components keep their own licenses. They are not covered by the
+Apache License of BreachLab.
+
+Machine-learning model (downloaded on first use, not bundled with the app)
+- BGE-M3 by BAAI (Beijing Academy of Artificial Intelligence), MIT License.
+  https://huggingface.co/BAAI/bge-m3
+  ONNX conversion with int8 quantisation: https://huggingface.co/Xenova/bge-m3
+  Copy hosted for BreachLab: https://huggingface.co/John-creative/bge-m3-onnx
+
+Language models used through APIs
+- Anthropic Claude, OpenAI and Azure OpenAI models are online services under the
+  terms of their providers. BreachLab does not include them; you bring your own
+  account and key.
+
+Software libraries bundled with the app (full list: THIRD_PARTY_LICENSES.md)
+- Electron, MIT License
+- Transformers.js (@huggingface/transformers), Apache License 2.0
+- ONNX Runtime (onnxruntime-node, onnxruntime-common), MIT License
+- PptxGenJS 3.12.0, MIT License (includes JSZip, used under the MIT License)
+- node-qrcode, MIT License
+
+Fonts (SIL Open Font License 1.1; license texts in src/fonts)
+- IBM Plex Sans, Literata, Inter, Source Sans 3, Atkinson Hyperlegible
+
+Icons
+- Microsoft Azure architecture icons are not included. If you load them in the
+  settings, you download them from Microsoft and their terms apply.

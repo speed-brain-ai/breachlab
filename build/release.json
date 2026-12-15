@@ -1,18 +1,20 @@
 {
   "_help": "Release info. Edit name, version and contact here. 'npm start' and 'npm run dist' apply it to package.json automatically ('npm run release' does it on its own). Version format: MAJOR.MINOR.PATCH, e.g. 2.1.0 or 2.1.0-beta.1.",
   "productName": "BreachLab",
-  "version": "2.4.0",
-  "releaseDate": "2026-12-13",
+  "version": "2.7.0",
+  "releaseDate": "2026-12-14",
   "channel": "stable",
   "author": "John Loschnig",
   "email": "mail@johnloschnig.de",
   "website": "https://speedbrain.ai",
   "repository": "https://github.com/speed-brain-ai/breachlab",
-  "license": "",
+  "license": "Apache-2.0",
   "releaseNotes": [
-    "Azure connection check (Deploy menu): Azure CLI, sign-in, subscription, permissions, resource providers, EU region, model and GPU quota, each step with explanation and the az command",
-    "Agent on Azure OpenAI in your own subscription, with Entra ID sign-in (no key) or the account key",
-    "Tabs: every project and every template opens in its own closable tab; Templates menu (Ctrl+T); Save as project",
-    "Agent with handbook RAG (BGE-M3) that builds use cases step by step on the map"
+    "Select several objects: drag a frame, Ctrl+A, Ctrl/Shift + click; move the group, nudge it with the arrow keys, delete it in one undo step; Space + drag or the middle mouse button pans",
+    "Organize view (O): sorts the map into a logical left-to-right flow with identity above and operations below, keeps all containers and reduces crossings; with an AI provider the agent decides the stage of every component",
+    "Technical level: the request flow of a use case as a workflow (key settings, connection types, identity and secrets, logging) in addition to the component cards",
+    "Architecture view: required arc42 chapters per project, marked with complete or missing and listed in the repository documentation",
+    "Light themes: the canvas dots are light grey and much fainter",
+    "README: How to cite, plus CITATION.cff for GitHub's Cite this repository"
   ]
 }

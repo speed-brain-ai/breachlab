@@ -28,7 +28,8 @@ A good order for a new solution:
 BreachLab shows every project on three linked levels:
 - **Architecture** (arc42): goals, use cases, stakeholders, constraints, system context, building blocks, runtime view, deployment, decisions (ADRs), quality, risks, glossary.
 - **Logical**: the interactive map with components, containers and connections.
-- **Technical**: one sheet per component: how it works, how it is built, configuration, security, cost drivers, connections, Bicep snippet, your notes and own properties.
+- **Technical**: the **Workflow** shows the request flow of a use case (or the shortest employee request) as technical steps: what each component does, its key settings, the connection type to the next step, identity and secrets on the left, logging on the right. Click a step for its sheet: how it works, how it is built, configuration, security, cost drivers, connections, Bicep snippet, your notes and own properties. **Components** lists all sheets as cards; **⇢ Workflow** brings you back.
+**Required chapters**: each project marks the arc42 chapters it must fill (default: introduction and goals, stakeholders, constraints, context, solution strategy, building blocks, decisions, quality requirements, risks). The architecture view shows *Required chapters: n of m complete*, marks them in the table of contents (✓ complete, ! missing) and in each heading says what is still missing. **Choose required chapters…** changes the set for the project; the arc42 document in the repository lists them as well.
 Drill down: double-click a component (logical → technical), click a building block in arc42 (architecture → logical). Right-click a component for **Technical view**, **Architecture view** and **Notes**.
 The **level map** (`M` or the layers button) shows the three levels as planes and where you are.
 
@@ -36,8 +37,10 @@ The **level map** (`M` or the layers button) shows the three levels as planes an
 - **Add**: drag a component or container from the palette on the left (search field at the top of the palette).
 - **Connect**: hover a component and drag its small handle onto another component. The connection type is guessed and can be changed in Properties.
 - **Select**: click; the Properties tab shows settings such as public access, MFA, region or SKU. Settings drive the security rules.
+- **Select several**: drag a frame on empty space (or on a container's body); `Ctrl+A` selects everything; `Ctrl`/`Shift` + click adds or removes one object. Drag one of the selected objects to move all of them, the arrow keys nudge them (Shift: larger steps), `Del` deletes them in one step, `Esc` clears the selection.
 - **Delete**: `Del`. **Undo / redo**: `Ctrl+Z` / `Ctrl+Y`.
-- **Zoom**: mouse wheel at the cursor (15–400 %), `F` fits the map, Shift + wheel pans sideways. Drag empty space to pan.
+- **Zoom and pan**: mouse wheel at the cursor (15–400 %), `F` fits the map, Shift + wheel pans sideways. **Space + drag** or the middle mouse button pans.
+- **Organize** (`O`, button next to the zoom, View → Organize view, or ask the AI desk "organize the map"): sorts the components into a logical flow from left to right (users → campus → network edge → application → AI → private endpoints → data). Identity sits above the flow; security operations, governance and DevOps below it. Containers stay containers and grow or shrink to their content; inside each column the order is chosen to reduce crossings. With an AI provider the agent decides the stage of every component, including custom boxes, and describes the flow in one sentence; without one the catalog rules decide. The message shows crossings and connections over other components before and after; `Ctrl+Z` restores the previous layout.
 - **Layered view** (`L`): the same map bottom-up in layers from technology to tenant, with the five pillars (cost, governance, security, EU data protection, people/DevOps).
 - From 130 % zoom each icon also shows its service type.
 
@@ -67,17 +70,20 @@ A use case says what the solution delivers to a user: user story, user (start), 
 - The rules cover: public endpoints, missing private endpoints and private DNS, uncontrolled egress, firewall without FQDN allow-list, WAF, public IPs; Entra ID, MFA, PIM, device compliance, API keys instead of managed identity, secrets in pipelines; non-EU regions, global deployments, DPIA, EU AI Act register, oversharing, content safety; logs, Sentinel, Defender, backup; policy, budgets, idle GPUs, infrastructure as code, approvals, branch protection, Azure Arc, untrusted MCP tools.
 - The **Challenges** under **Templates** each forget one control, to practise. Each opens in its own tab.
 
-## The Agent
-The Agent is a chat assistant (button **Agent** in the top bar, `Ctrl+J`). It
-- answers questions about the app from this handbook (it shows which handbook sections it used),
-- explains Azure services and your architecture,
-- works out a use case with you and builds it step by step on the map (each step is shown and can be undone with `Ctrl+Z`),
-- writes the arc42 content (goals, constraints, stakeholders, decisions) and technical notes for components.
-It needs an AI provider (Settings → AI): an API key for Anthropic or OpenAI, or a model deployment in your own Azure subscription (Azure OpenAI with your Entra ID sign-in, no key; see **Azure connection check**). Without one it still answers from the handbook. With **Semantic search** (Settings → Search) the handbook is searched with the multilingual BGE-M3 model, so questions in German or English find the right sections.
-Changes proposed by the Agent are listed as a plan; press **Apply step by step** to let it build them on the map, or **Auto-apply** to skip the confirmation.
+## AI desk
+The AI desk is the one place for every AI question: **Ask AI** in the top bar, `Ctrl+J`, or the **AI** chip in the status bar. You do not have to know which agent to pick.
+- **Reception**: the desk knows where you are (architecture, logical or technical level, the selected component, the result of the last simulation) and opens with the fitting question and a few suggestions.
+- When you describe your problem, the reception hands it to the specialist whose knowledge fits, and a line shows who answers. **Not right?** sends the same question to another specialist. The selector in the header (*Reception (automatic)*, *App guide*, *Project agent*, *Architecture consultant*, *Simulation judge*) fixes one specialist by hand.
+- **App guide**: questions about the app (answered from this handbook, with the sections it used), explanations of Azure services and your architecture, use cases built step by step on the map, arc42 content and technical notes.
+- **Project agent**: purpose, users, data, goals, KPIs, stakeholders and constraints of the project. Its changes appear as a *Project draft* card; **Review and apply…** opens the draft so you decide what is taken over.
+- **Architecture consultant**: application, model hosting, network security, data and GDPR, cost. It recommends and proposes actions you can apply.
+- **Simulation judge**: checks the security of the map and judges the simulation; without an AI provider it runs the local rule engine and lists the findings.
+- The routing works locally first (keywords in English and German and where you are); only unclear questions are sent to a short LLM routing call.
+It needs an AI provider (Settings → AI): an API key for Anthropic or OpenAI, or a model deployment in your own Azure subscription (Azure OpenAI with your Entra ID sign-in, no key; see **Azure connection check**). Without one it answers from the handbook and the built-in playbooks. With **Semantic search** (Settings → Search and data) the handbook is searched with the multilingual BGE-M3 model, so questions in German or English find the right sections.
+Changes proposed by the app guide are listed as a plan; press **Apply step by step** to let it build them on the map, or **Auto-apply** to skip the confirmation.
 
 ## AI validate
-**AI validate** sends the map as JSON to the language model, which judges it like a security architect and returns findings and attack paths that the app animates. It is a second opinion and can vary between runs; the rule engine is deterministic.
+**AI validate** sends the map as JSON to the language model, which judges it like a security architect and returns findings and attack paths that the app animates. The verdict also appears in the AI desk. It is a second opinion and can vary between runs; the rule engine is deterministic.
 
 ## Customer-order simulations
 Under **Simulate**:
@@ -98,7 +104,17 @@ Every open project and every opened template has its own tab below the top bar. 
 
 ## Projects and KPIs
 Projects are saved automatically in the library (`%APPDATA%\speedbrain Cloud Simulator\projects`). **Projects** (top bar) or **File → Projects…** lists them with **Open** (or **Show** if it is already open in a tab) and **Delete**; deleting a project closes its tab; deleted projects move to a trash folder and can be recovered there. **Save project as file** and **Import project file** exchange `.sbproj.json` files.
+**Blank canvas = blank architecture**: a project started from **Blank canvas** has no KPIs, stakeholders, decisions, goals or constraints; the arc42 chapters stay empty and each offers **Edit project…** and **Describe with the project agent…**. Projects from a blueprint start with presets (KPIs, typical stakeholders, five starter decisions); the checkbox **Start with presets** in the new-project form switches them on or off.
 A project holds name, customer, description, goals, KPIs (what the IT solution must achieve), stakeholders (power/interest grid), architecture decisions (ADRs) and constraints, plus the map with its use cases. KPIs show *met* or *missed* after the simulations.
+**Searching projects**: the search field in the project library searches the content of all projects, not only the names: customer, description, goals, constraints, KPIs, stakeholders, decisions, use cases, component names and notes. All words must match; accents do not matter ("grune" finds "Grüne"). Each hit shows where it matched, with the words marked. `Enter` opens the first hit in a tab. The new-project form shows **similar existing projects** while you type the name and description, so nobody starts the same project twice.
+
+## Project agent
+The project agent helps you describe a project in a conversation. It is one of the specialists of the AI desk and has its own instructions: it works like a requirements engineer for Azure AI solutions in the EU and asks, a few questions at a time, about purpose and users, data and its sensitivity, business goals, measurable KPIs, stakeholders (power and interest), constraints, quality goals, GDPR and the EU AI Act risk class. It writes goals as outcomes, gives each KPI a target, a unit and a direction, links KPIs to simulation metrics where they fit (marked *sim*: BreachLab fills in the actual value), proposes decisions that the requirements force, suggests a blueprint and lists open questions. It marks assumptions and does not invent facts.
+- **New project**: **✦ Describe with the agent…** in the new-project form. Its draft appears on the right; **Use in the form** fills the form. KPIs, stakeholders, constraints and decisions from the agent are added to the blueprint presets when you create the project (same name replaces the preset). **Continue with the agent** goes back to the conversation.
+- **Existing project**: **✦ Describe with the agent…** in the Project tab (or AI → Project agent…). It knows the project, its map and its decisions. **Apply to project** takes over what you tick: name, customer, description, goals and constraints are replaced, KPIs, stakeholders and decisions are added or updated by name; nothing is removed. New decisions get the status *Proposed*.
+- Nothing changes until you apply. Each part of the draft has a checkbox; *new* or *changed* shows what differs.
+- **Draft language** (English or Deutsch) sets the language of the draft; the agent replies in the language you write in.
+- Without an AI provider it goes through the standard questions (purpose, name, data, goals, KPIs, stakeholders, constraints) and fills the draft from your answers. KPIs written like `Answer time p95: 3 s` get a target and a unit.
 
 ## Notes
 Every component can have notes: right-click → **Notes…**, or the **Notes** button in Properties. The editor supports Markdown (bold, italic, headings, lists, code), web links and links to other components (`[[Name]]` or the ◆ button). Components with notes show a blue badge; notes appear on the technical sheet. With **Settings → Notes** switched on, notes are exported to the repository as `docs/notes/*.md`.
@@ -135,17 +151,19 @@ The result line says whether the subscription is ready to deploy and which steps
 **Export**: PowerPoint deck in speedbrain style (goals, use cases, KPIs, stakeholders, context, architecture, decisions, security, simulations, deployment, next steps), mind map (viewer, PNG, SVG, FreeMind, markmap), infographic (SVG, PNG) and a PNG of the map.
 
 ## Settings
-- **AI**: provider (Anthropic, OpenAI, Azure OpenAI), model and API key. The key is encrypted with Windows DPAPI and never written to project files. For Azure OpenAI choose **Entra ID** to use your Azure CLI sign-in instead of a key.
-- **GitHub**: owner and token for repositories.
-- **Azure CLI**: subscription, resource group, location and stack name for real deployments; **Check Azure connection…** fills them in for you.
-- **Display**: UI zoom (also `Ctrl` + mouse wheel, `Ctrl +` / `Ctrl −` / `Ctrl 0`). Drag the panel edges to make them wider.
-- **Notes**: export notes to the repository.
-- **Search**: semantic search with BGE-M3.
-- **Icons**: folder with the official Azure icon pack to replace the built-in icons.
+Settings (gear in the top bar or **File → Settings…**) has four sections.
+- **AI and agent**: a status card shows provider, model, how the key is stored and the last test. **Test connection** sends a short message and shows the result right there: the answer time, or the error with a hint (for example *check the API key*). Provider (Anthropic, OpenAI, Azure OpenAI), model and API key; the key is encrypted with Windows DPAPI, shown as *stored · encrypted*, can be removed and is never written to project files. For Azure OpenAI choose **Entra ID** to use your Azure CLI sign-in instead of a key. The **AI** chip in the status bar shows the same state (grey: off, yellow: not tested, green: works, red: failed) and opens this section.
+- **Appearance and language**:
+  - **Theme**: *Dark · Business* (default), *Light* (daylight and printing), *Light · high transparency* (translucent panels) and *Presentation · Live* (high contrast and larger text for projectors and screen sharing). The cards preview live; **Cancel** restores the previous look.
+  - **Font**: IBM Plex Sans, Inter, Source Sans 3, Atkinson Hyperlegible (very legible), Segoe UI or the system font; headings in Literata or the text font.
+  - **Language**: English or Deutsch. The window reloads; open tabs stay open. Generated documents (arc42, technical sheets, exports), this handbook, security findings and simulation steps stay in English in this version.
+  - **Display**: UI zoom (also `Ctrl` + mouse wheel, `Ctrl +` / `Ctrl −` / `Ctrl 0`). Drag the panel edges to make them wider.
+- **Integrations**: GitHub owner and token for repositories; Azure CLI subscription, resource group, location and stack name for real deployments (**Check Azure connection…** fills them in).
+- **Search and data**: semantic search with BGE-M3 and its model source (Hugging Face repository, default `John-creative/bge-m3-onnx`, fallback `Xenova/bge-m3`), notes export to the repository, and the folder with the official Azure icon pack.
 Name, version and contact data of the app are in `build/release.json`.
 
 ## Keyboard shortcuts
-`Ctrl+T` templates · `Ctrl+W` close tab · `Ctrl+Tab` / `Ctrl+Shift+Tab` next / previous tab · `Ctrl+K` search · `Ctrl+J` agent · `F1` handbook · `P` presentation mode · `M` level map · `L` layered view · `F` fit · `Del` delete · `Ctrl+Z` / `Ctrl+Y` undo / redo · `Ctrl+S` save · `Ctrl+O` import project file · `Ctrl +` / `Ctrl −` / `Ctrl 0` UI zoom · `Esc` stop animation · right-click an icon for its menu.
+`Ctrl+T` templates · `Ctrl+W` close tab · `Ctrl+Tab` / `Ctrl+Shift+Tab` next / previous tab · `Ctrl+K` search · `Ctrl+J` AI desk · `F1` handbook · `P` presentation mode · `M` level map · `L` layered view · `F` fit · `O` organize · `Ctrl+A` select all · `Space` + drag pan · arrow keys nudge · `Del` delete · `Ctrl+Z` / `Ctrl+Y` undo / redo · `Ctrl+S` save · `Ctrl+O` import project file · `Ctrl +` / `Ctrl −` / `Ctrl 0` UI zoom · `Esc` stop animation · right-click an icon for its menu.
 
 ## Azure terms in short
 - **Tenant**: the organisation's Microsoft Entra ID directory; all identities and subscriptions belong to it.

@@ -1,12 +1,12 @@
 {
   "name": "breachlab",
   "productName": "BreachLab",
-  "version": "2.4.0",
+  "version": "2.7.0",
   "description": "Design, layer, attack-simulate and document Azure and hybrid AI architectures - with projects, arc42, Bicep and LLM validation.",
   "main": "main.js",
   "homepage": "https://speedbrain.ai",
   "author": "John Loschnig <mail@johnloschnig.de> (https://speedbrain.ai)",
-  "license": "SEE LICENSE IN LICENSE",
+  "license": "Apache-2.0",
   "scripts": {
     "release": "node scripts/apply-release.js && node scripts/build-handbook.js",
     "prestart": "node scripts/apply-release.js && node scripts/build-handbook.js",
@@ -14,7 +14,8 @@
     "predist": "node scripts/apply-release.js && node scripts/build-handbook.js",
     "dist": "electron-builder --win portable",
     "predist:dir": "node scripts/apply-release.js && node scripts/build-handbook.js",
-    "dist:dir": "electron-builder --win dir"
+    "dist:dir": "electron-builder --win dir",
+    "third-party": "node scripts/third-party.js"
   },
   "build": {
     "appId": "ai.speedbrain.cloudsimulator",
@@ -26,6 +27,8 @@
       "build/icon.png",
       "build/release.json",
       "LICENSE",
+      "THIRD_PARTY_LICENSES.md",
+      "NOTICE",
       "!node_modules/onnxruntime-node/bin/napi-v6/{darwin,linux}/**",
       "!node_modules/onnxruntime-node/bin/napi-v6/win32/arm64/**",
       "!node_modules/onnxruntime-web/**",

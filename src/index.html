@@ -1,10 +1,12 @@
 <!DOCTYPE html>
-<html lang="en" class="dark" data-theme="blueprint">
+<html lang="en" class="dark">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'">
 <title>BreachLab</title>
+<script src="theme-boot.js"></script>
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="themes.css">
 </head>
 <body>
 <header id="topbar">
@@ -104,6 +106,7 @@
     <div id="scenarioCard" class="scenario-card"></div>
     <div id="levelMap" class="levelmap hidden"></div>
     <div id="zoomCtl">
+      <button data-act="organize" class="organize-btn" title="Organize view: sort the components into a logical flow so the connections do not cross (O)">⇶ Organize</button>
       <button data-act="zoomOut" title="Zoom out">−</button>
       <span id="zoomVal">100%</span>
       <button data-act="zoomIn" title="Zoom in">+</button>
@@ -124,33 +127,11 @@
       <button data-tab="findings">Findings <span id="findCount" class="count">0</span></button>
       <button data-tab="project">Project</button>
       <button data-tab="uc">Use cases</button>
-      <button data-tab="ai">Advisor</button>
     </nav>
     <div id="tab-props" class="tabpane on"></div>
     <div id="tab-uc" class="tabpane"></div>
     <div id="tab-findings" class="tabpane"></div>
     <div id="tab-project" class="tabpane"></div>
-    <div id="tab-ai" class="tabpane">
-      <div class="ai-box">
-        <div class="ai-head">AI consultant</div>
-        <div class="chips" id="advisorDomains">
-          <button class="chipbtn on" data-domain="application">Application</button>
-          <button class="chipbtn" data-domain="hosting">Model hosting</button>
-          <button class="chipbtn" data-domain="network">Network security</button>
-          <button class="chipbtn" data-domain="data">Data + GDPR</button>
-          <button class="chipbtn" data-domain="cost">Cost</button>
-        </div>
-        <textarea id="aiCmd" rows="3" placeholder="Ask the consultant, or tell the AI what to change on the map…"></textarea>
-        <div class="row">
-          <button id="advAsk" class="ai">Ask consultant</button>
-          <button id="aiRun">Change the map</button>
-          <button id="aiValidate2">Validate</button>
-        </div>
-        <div class="row quick" id="advQuick"></div>
-        <div class="hint">Without an API key the consultant answers from its built-in playbooks. With a key (Settings) the LLM sees your project goals, KPIs and the map, and can apply its proposal.</div>
-      </div>
-      <div id="aiLog"></div>
-    </div>
   </aside>
 </main>
 
@@ -159,12 +140,15 @@
   <span id="verdict" class="verdict">not simulated</span>
   <span id="sevCounts"></span>
   <span class="spacer"></span>
+  <button id="aiChip" class="ai-chip off" title="AI settings"><span class="ai-dot"></span>AI</button>
   <span id="crumbs" class="crumbs"></span>
   <span id="modeInfo" class="muted"></span>
 </footer>
 
 <div id="modal" class="modal hidden"><div class="modal-card" id="modalCard"></div></div>
 
+<script src="i18n/de.js"></script>
+<script src="i18n.js"></script>
 <script src="vendor/pptxgen.bundle.js"></script>
 <script src="catalog.js"></script>
 <script src="icons.js"></script>
@@ -174,6 +158,7 @@
 <script src="ai.js"></script>
 <script src="charts.js"></script>
 <script src="app.js"></script>
+<script src="organize.js"></script>
 <script src="project.js"></script>
 <script src="levels.js"></script>
 <script src="bicep.js"></script>
@@ -187,6 +172,10 @@
 <script src="usecases.js"></script>
 <script src="manual/handbook.js"></script>
 <script src="agent.js"></script>
+<script src="settings.js"></script>
+<script src="desk.js"></script>
+<script src="projectsearch.js"></script>
+<script src="projectagent.js"></script>
 <script src="azurecheck.js"></script>
 <script src="tabs.js"></script>
 <script src="boot.js"></script>

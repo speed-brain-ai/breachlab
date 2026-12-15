@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use BreachLab in your work, teaching or research, please cite it as below."
+type: software
+title: "BreachLab"
+abstract: "Windows desktop app to design, layer, attack-simulate and document Azure and hybrid AI architectures from the company campus to the cloud: arc42, logical and technical levels, order simulations, Bicep deployment stacks and LLM validation."
+authors:
+  - family-names: "Loschnig"
+    given-names: "John"
+    affiliation: "speedbrain"
+    website: "https://speedbrain.ai"
+version: "2.7.0"
+date-released: "2026-12-14"
+license: Apache-2.0
+repository-code: "https://github.com/speed-brain-ai/breachlab"
+url: "https://speedbrain.ai"
+keywords:
+  - Azure
+  - cloud architecture
+  - AI architecture
+  - security simulation
+  - arc42
+  - Bicep

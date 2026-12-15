@@ -21,6 +21,8 @@ contextBridge.exposeInMainWorld('host', {
   azCheck: () => call('az:check'),
   azRun: args => call('az:run', args),
   azx: args => call('azx:run', args),
+  appReady: () => call('app:ready'),
+  reloadUi: () => call('ui:reload'),
   onAzOutput: fn => ipcRenderer.on('az:out', (_e, chunk) => fn(String(chunk))),
   onMenu: fn => ipcRenderer.on('menu', (_e, id) => fn(String(id))),
   llm: (system, user, maxTokens) => call('llm:chat', { system, user, maxTokens }),

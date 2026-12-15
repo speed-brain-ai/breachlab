@@ -99,6 +99,10 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
   function undo() { if (!S.history.length) return; S.future.push(JSON.stringify(S.model)); S.model = JSON.parse(S.history.pop()); afterModelChange(); }
   function redo() { if (!S.future.length) return; S.history.push(JSON.stringify(S.model)); S.model = JSON.parse(S.future.pop()); afterModelChange(); }
   function afterModelChange(keepFindings) {
+    if (S.multi) {
+      S.multi.nodes = S.multi.nodes.filter(id => nodeById(id)); S.multi.zones = S.multi.zones.filter(id => zoneById(id));
+      if (S.multi.nodes.length + S.multi.zones.length < 2) S.multi = null;
+    }
     if (S.sel && !(S.sel.type === 'node' ? nodeById(S.sel.id) : S.sel.type === 'zone' ? zoneById(S.sel.id) : S.model.edges.find(e => e.id === S.sel.id))) S.sel = null;
     if (!keepFindings) { S.simulated = false; S.aiResult = null; }
     S.findings = EN.analyze(S.model).findings;   // live findings for the badges
@@ -143,14 +147,14 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
     .node .inner { transition: opacity .45s ease, transform .55s cubic-bezier(.2,.9,.25,1.3); transform-box: fill-box; transform-origin: center; }
     .node.veiled .inner { opacity: 0; transform: scale(.35); }
     .node .hit { fill: transparent; }
-    .node .sel-ring { fill: none; stroke: #2ad8ca; stroke-width: 2.5; opacity: 0; transition: opacity .15s; }
+    .node .sel-ring { fill: none; stroke: var(--primary, #2ad8ca); stroke-width: 2.5; opacity: 0; transition: opacity .15s; }
     .node.selected .sel-ring { opacity: 1; }
-    .node .handle { fill: #2ad8ca; stroke: #0b0b0c; stroke-width: 2; opacity: 0; cursor: crosshair; transition: opacity .15s; }
+    .node .handle { fill: var(--primary, #2ad8ca); stroke: var(--halo, #0b0b0c); stroke-width: 2; opacity: 0; cursor: crosshair; transition: opacity .15s; }
     .node:hover .handle, .node.selected .handle { opacity: 1; }
     .layered .node .handle { display: none; }
-    .node-sub { display: none; text-anchor: middle; font: 500 9.5px "IBM Plex Sans", "Segoe UI", sans-serif; fill: #8e9198; paint-order: stroke; stroke: #0b0b0c; stroke-width: 3px; pointer-events: none; }
+    .node-sub { display: none; text-anchor: middle; font: 500 9.5px var(--sans, "IBM Plex Sans", "Segoe UI", sans-serif); fill: var(--mutedfg, #8e9198); paint-order: stroke; stroke: var(--halo, #0b0b0c); stroke-width: 3px; pointer-events: none; }
     .lod-hi .node-sub { display: block; }
-    .node-label { font: 600 12px "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; fill: #ecebe7; paint-order: stroke; stroke: #0b0b0c; stroke-width: 4px; stroke-linejoin: round; text-anchor: middle; pointer-events: none; }
+    .node-label { font: 600 12px var(--sans, "IBM Plex Sans", "Segoe UI", sans-serif); fill: var(--text, #ecebe7); paint-order: stroke; stroke: var(--halo, #0b0b0c); stroke-width: 4px; stroke-linejoin: round; text-anchor: middle; pointer-events: none; }
     .node .pdots { opacity: 0; transition: opacity .4s; }
     .layered .node .pdots { opacity: 1; }
     .node .breach-ring { fill: none; stroke: #ef4444; stroke-width: 3; opacity: 0; }
@@ -166,8 +170,8 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
     .zone .zresize { cursor: nwse-resize; fill: #94a3b8; opacity: .0; }
     .zone:hover .zresize, .zone.selected .zresize { opacity: .8; }
     .zone.selected .zrect { stroke-width: 2.4; }
-    .zone-label { font: 600 12.5px "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; pointer-events: none; }
-    .zone-kind { font: 600 9.5px "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; letter-spacing: .8px; pointer-events: none; opacity: .75; }
+    .zone-label { font: 600 12.5px var(--sans, "IBM Plex Sans", "Segoe UI", sans-serif); pointer-events: none; }
+    .zone-kind { font: 600 9.5px var(--sans, "IBM Plex Sans", "Segoe UI", sans-serif); letter-spacing: .8px; pointer-events: none; opacity: .75; }
     .layered .zone { opacity: 0; pointer-events: none; transition: opacity .4s; }
     .zone { transition: opacity .4s; }
     .edge path.vis { fill: none; transition: opacity .45s; }
@@ -188,24 +192,24 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
     .uc-dim .node:not(.uc-on), .uc-dim .edge:not(.uc-on) { opacity: .16; transition: opacity .35s; }
     .uc-dim .zone { opacity: .55; }
     .edge.uc-on path.vis { stroke-width: 3.2; }
-    .uc-step text { font: 700 11px "IBM Plex Sans", "Segoe UI", sans-serif; fill: #0b0b0c; text-anchor: middle; pointer-events: none; }
-    .edge-label { font: 11px "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; fill: #a9a7a0; paint-order: stroke; stroke: #0b0b0c; stroke-width: 4px; text-anchor: middle; pointer-events: none; }
+    .uc-step text { font: 700 11px var(--sans, "IBM Plex Sans", "Segoe UI", sans-serif); fill: #0b0b0c; text-anchor: middle; pointer-events: none; }
+    .edge-label { font: 11px var(--sans, "IBM Plex Sans", "Segoe UI", sans-serif); fill: var(--mutedfg, #a9a7a0); paint-order: stroke; stroke: var(--halo, #0b0b0c); stroke-width: 4px; text-anchor: middle; pointer-events: none; }
     .implicit { fill: none; stroke: #ef4444; stroke-width: 2.4; stroke-dasharray: 8 6; animation: flow .6s linear infinite; }
     .band { transition: opacity .6s; }
     .band.active rect.bandbg { fill: rgba(59,158,255,.13); stroke: rgba(59,158,255,.6); }
-    .band-label { font: 400 19px "Literata", Georgia, serif; } .band-label-x { font: 700 17px "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; fill: #ecebe7; }
-    .band-num { font: 800 34px "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; fill: rgba(148,163,184,.35); }
+    .band-label { font: 400 19px var(--serif, "Literata", Georgia, serif); } .band-label-x { font: 700 17px var(--sans, "IBM Plex Sans", "Segoe UI", sans-serif); fill: var(--text, #ecebe7); }
+    .band-num { font: 800 34px var(--sans, "IBM Plex Sans", "Segoe UI", sans-serif); fill: rgba(148,163,184,.35); }
     .pillar rect { transition: fill-opacity .3s, stroke-width .3s; }
     .pillar.hot rect { fill-opacity: .32; stroke-width: 3; }
-    .pillar-label { font: 600 16px "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; fill: #ecebe7; }
+    .pillar-label { font: 600 16px var(--sans, "IBM Plex Sans", "Segoe UI", sans-serif); fill: var(--text, #ecebe7); }
     .node.dim { opacity: .22; } .edge.dim { opacity: .15; }
     .node.focus .tile-bg { filter: url(#blueGlow); }
-    .zpill text { font: 600 11.5px "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; fill: #ecebe7; pointer-events: none; }
+    .zpill text { font: 600 11.5px var(--sans, "IBM Plex Sans", "Segoe UI", sans-serif); fill: var(--text, #ecebe7); pointer-events: none; }
     .ghost { transition: opacity .4s; }
   `;
   function buildDefs() {
     let d = `<style>${SVG_CSS}</style>
-      <pattern id="gridPattern" width="28" height="28" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1.1" fill="#34363b"/></pattern>
+      <pattern id="gridPattern" width="28" height="28" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1.1" style="fill: var(--dot, #34363b)"/></pattern>
       <filter id="redGlow" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="0" stdDeviation="6" flood-color="#ef4444" flood-opacity=".95"/></filter>
       <filter id="blueGlow" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="0" stdDeviation="5" flood-color="#2ad8ca" flood-opacity=".9"/></filter>
       <filter id="greenGlow" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="0" stdDeviation="6" flood-color="#22c55e" flood-opacity=".95"/></filter>
@@ -285,7 +289,7 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
       <text class="node-label" y="47">${lines.map((l, i) => `<tspan x="0" dy="${i ? 12 : 0}">${esc(l)}</tspan>`).join('')}</text>
       <g class="pdots">${dots}</g>
       <text class="node-sub" y="${yDots + 16}">${esc(c.label === n.label ? C.CATEGORIES[c.cat].name : c.label)}</text>
-      ${hasNotes ? '<g class="note-badge" transform="translate(-27,-27)"><circle r="9" fill="#7fa3e6" stroke="#0b0b0c" stroke-width="2"/><path d="M-3.5 -4h7M-3.5 0h7M-3.5 4h4" stroke="#0b0b0c" stroke-width="1.6" stroke-linecap="round"/></g>' : ''}
+      ${hasNotes ? '<g class="note-badge" transform="translate(-27,-27)"><circle r="9" fill="#7fa3e6" style="stroke: var(--halo, #0b0b0c)" stroke-width="2"/><path d="M-3.5 -4h7M-3.5 0h7M-3.5 4h4" stroke="#0b0b0c" stroke-width="1.6" stroke-linecap="round"/></g>' : ''}
       <g class="badge"></g>
       <circle class="handle" data-role="handle" cx="36" cy="0" r="6"/></g>`;
   }
@@ -305,12 +309,12 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
       if (g._sig !== sig) { g.innerHTML = nodeInner(n); g._sig = sig; }
       const p = pos(n.id);
       g.setAttribute('transform', `translate(${p.x.toFixed(1)},${p.y.toFixed(1)})`);
-      g.classList.toggle('selected', !!S.sel && S.sel.type === 'node' && S.sel.id === n.id);
+      g.classList.toggle('selected', isSel('node', n.id));
       const b = g.querySelector('.badge');
       const sev = sevOf[n.id];
       const col = { critical: '#ef4444', high: '#f97316', medium: '#eab308', low: '#60a5fa' }[sev];
       const want = sev && (sev === 'critical' || sev === 'high' || S.simulated) ? sev : '';
-      if (b._sev !== want) { b._sev = want; b.innerHTML = want ? `<circle cx="27" cy="-27" r="9" fill="${col}" stroke="#0b0b0c" stroke-width="2"/><text x="27" y="-23" text-anchor="middle" font-size="12" font-weight="800" fill="#0b0b0c">!</text>` : ''; }
+      if (b._sev !== want) { b._sev = want; b.innerHTML = want ? `<circle cx="27" cy="-27" r="9" fill="${col}" style="stroke: var(--halo, #0b0b0c)" stroke-width="2"/><text x="27" y="-23" text-anchor="middle" font-size="12" font-weight="800" fill="#0b0b0c">!</text>` : ''; }
     }
     for (const [id, g] of els.nodes) if (!seen.has(id)) { g.remove(); els.nodes.delete(id); }
   }
@@ -335,9 +339,9 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
       h.setAttribute('x', z.x + 6); h.setAttribute('y', z.y + 6); h.setAttribute('width', Math.max(60, z.w - 12)); h.setAttribute('fill', zc.color); h.setAttribute('fill-opacity', .0);
       const kt = g.querySelector('.zone-kind'), lt = g.querySelector('.zone-label');
       kt.setAttribute('x', z.x + 16); kt.setAttribute('y', z.y + 19); kt.setAttribute('fill', zc.color); kt.textContent = zc.label.toUpperCase();
-      lt.setAttribute('x', z.x + 16); lt.setAttribute('y', z.y + 34); lt.setAttribute('fill', '#ecebe7'); lt.textContent = z.label;
+      lt.setAttribute('x', z.x + 16); lt.setAttribute('y', z.y + 34); lt.setAttribute('style', 'fill: var(--text, #ecebe7)'); lt.textContent = z.label;
       const rs = g.querySelector('.zresize'); rs.setAttribute('x', z.x + z.w - 16); rs.setAttribute('y', z.y + z.h - 16);
-      g.classList.toggle('selected', !!S.sel && S.sel.type === 'zone' && S.sel.id === z.id);
+      g.classList.toggle('selected', isSel('zone', z.id));
     }
     for (const [id, g] of els.zones) if (!seen.has(id)) { g.remove(); els.zones.delete(id); }
   }
@@ -371,7 +375,7 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
       const lbl = g.querySelector('.edge-label');
       const mid = bez(geo, 0.5);
       lbl.setAttribute('x', mid.x); lbl.setAttribute('y', mid.y - 6); lbl.textContent = e.label || '';
-      g.classList.toggle('selected', !!S.sel && S.sel.type === 'edge' && S.sel.id === e.id);
+      g.classList.toggle('selected', isSel('edge', e.id) || (!!S.multi && S.multi.nodes.includes(e.from) && S.multi.nodes.includes(e.to)));
     }
     for (const [id, g] of els.edges) if (!seen.has(id)) { g.remove(); els.edges.delete(id); }
   }
@@ -482,7 +486,41 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
   }
 
   // ---------------------------------------------------------------- interaction
-  let drag = null;
+  let drag = null, spaceDown = false;
+  // multi-selection: S.sel stays the single (primary) selection; S.multi holds a group of nodes and containers
+  function isSel(type, id) {
+    if (S.sel && S.sel.type === type && S.sel.id === id) return true;
+    return !!S.multi && ((type === 'node' && S.multi.nodes.includes(id)) || (type === 'zone' && S.multi.zones.includes(id)));
+  }
+  function setMulti(nodes, zones) {
+    nodes = [...new Set(nodes)].filter(id => nodeById(id)); zones = [...new Set(zones)].filter(id => zoneById(id));
+    const total = nodes.length + zones.length;
+    if (total === 0) { S.multi = null; select(null); return; }
+    if (total === 1) { S.multi = null; select(nodes.length ? { type: 'node', id: nodes[0] } : { type: 'zone', id: zones[0] }); return; }
+    S.sel = null; S.multi = { nodes, zones };
+    renderNodes(); renderEdges(); renderZones(); renderInspector(); showTab('props');
+    window.SB.bus.emit('selection', null);
+  }
+  function selectedSets() {
+    // what a group move or delete touches: selected nodes and containers plus everything inside selected containers
+    const m = S.multi || { nodes: S.sel && S.sel.type === 'node' ? [S.sel.id] : [], zones: S.sel && S.sel.type === 'zone' ? [S.sel.id] : [] };
+    const zones = new Set(m.zones), nodes = new Set(m.nodes);
+    for (const zid of m.zones) {
+      const z = zoneById(zid); if (!z) continue;
+      S.model.nodes.forEach(n => { if (zoneContains(z, n)) nodes.add(n.id); });
+      S.model.zones.forEach(o => { if (o !== z && o.x >= z.x && o.y >= z.y && o.x + o.w <= z.x + z.w && o.y + o.h <= z.y + z.h) zones.add(o.id); });
+    }
+    return { nodes: [...nodes], zones: [...zones] };
+  }
+  function selectAll() {
+    if (S.level !== 'logical' || S.mode !== 'topology') return;
+    setMulti(S.model.nodes.map(n => n.id), S.model.zones.map(z => z.id));
+    toast(`${S.model.nodes.length} components and ${S.model.zones.length} containers selected. Drag one to move all, Del deletes.`);
+  }
+  function startGroupDrag(w) {
+    const g = selectedSets();
+    return { type: 'group', sx: w.x, sy: w.y, moved: false, kpos: g.nodes.map(id => ({ id, x: nodeById(id).x, y: nodeById(id).y })), zpos: g.zones.map(id => ({ id, x: zoneById(id).x, y: zoneById(id).y })) };
+  }
   svg.addEventListener('pointerdown', ev => {
     if (ev.button === 2) return;
     const roleEl = ev.target.closest('[data-role]');
@@ -490,29 +528,49 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
     const host = ev.target.closest('[data-id]');
     const id = host ? host.dataset.id : null;
     const w = toWorld(ev.clientX, ev.clientY);
+    const additive = ev.shiftKey || ev.ctrlKey || ev.metaKey;
     svg.setPointerCapture(ev.pointerId);
-    if (ev.button === 1 || !role || (role === 'zone' && S.mode !== 'layered' && !ev.target.closest('.zhead'))) {
-      // background or zone body: pan (zone body click selects zone)
-      if (role === 'zone' && host && host.classList.contains('zone')) select({ type: 'zone', id });
-      else if (!role) select(null);
+    const onEmpty = !role || (role === 'zone' && S.mode !== 'layered' && !ev.target.closest('.zhead'));
+    if (ev.button === 1 || spaceDown || (onEmpty && (S.mode !== 'topology' || S.level !== 'logical'))) {
+      // middle mouse, Space + drag, or the read-only layered view: pan
+      if (onEmpty && ev.button === 0 && !spaceDown) { if (role === 'zone' && host) select({ type: 'zone', id }); else if (!role) select(null); }
       drag = { type: 'pan', sx: ev.clientX, sy: ev.clientY, vx: S.view.x, vy: S.view.y, moved: false };
       svg.classList.add('panning');
+      return;
+    }
+    if (onEmpty) {
+      // left drag on empty space or a container body: draw a selection frame
+      drag = { type: 'band', x0: w.x, y0: w.y, additive, zoneId: role === 'zone' && host ? id : null, moved: false, rect: mk('rect', { class: 'sel-band', x: w.x, y: w.y, width: 0, height: 0 }, L.temp), base: S.multi ? { nodes: S.multi.nodes.slice(), zones: S.multi.zones.slice() } : S.sel && S.sel.type !== 'edge' ? { nodes: S.sel.type === 'node' ? [S.sel.id] : [], zones: S.sel.type === 'zone' ? [S.sel.id] : [] } : { nodes: [], zones: [] } };
       return;
     }
     if (role === 'handle' && S.mode === 'topology') {
       drag = { type: 'connect', from: id, line: mk('path', { class: 'implicit', d: '', style: 'stroke:#2ad8ca' }, L.temp) };
       return;
     }
+    if ((role === 'node' || role === 'zone-head') && additive && S.mode === 'topology') {
+      // Ctrl/Shift + click adds or removes one object
+      const cur = S.multi ? { nodes: S.multi.nodes.slice(), zones: S.multi.zones.slice() } : { nodes: S.sel && S.sel.type === 'node' ? [S.sel.id] : [], zones: S.sel && S.sel.type === 'zone' ? [S.sel.id] : [] };
+      const list = role === 'node' ? cur.nodes : cur.zones;
+      const i = list.indexOf(id); if (i >= 0) list.splice(i, 1); else list.push(id);
+      setMulti(cur.nodes, cur.zones);
+      return;
+    }
+    if ((role === 'node' || role === 'zone-head') && S.multi && isSel(role === 'node' ? 'node' : 'zone', id) && S.mode === 'topology' && !S.busy) {
+      drag = startGroupDrag(w);   // drag one of the selected objects: all of them move
+      return;
+    }
     if (role === 'node' || role === 'handle') {
+      S.multi = null;
       select({ type: 'node', id });
       if (S.mode !== 'topology' || S.busy) return;
       const n = nodeById(id);
       drag = { type: 'node', id, dx: w.x - n.x, dy: w.y - n.y, moved: false };
       return;
     }
-    if (role === 'edge') { select({ type: 'edge', id }); return; }
-    if (role === 'zone') { select({ type: 'zone', id }); return; }
+    if (role === 'edge') { S.multi = null; select({ type: 'edge', id }); return; }
+    if (role === 'zone') { S.multi = null; select({ type: 'zone', id }); return; }
     if (role === 'zone-head' && S.mode === 'topology') {
+      S.multi = null;
       select({ type: 'zone', id });
       const z = zoneById(id);
       const kids = S.model.nodes.filter(n => zoneContains(z, n)).map(n => n.id);
@@ -547,6 +605,17 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
       const z = zoneById(drag.id);
       z.w = Math.max(160, Math.round((drag.w0 + w.x - drag.sx) / 10) * 10); z.h = Math.max(100, Math.round((drag.h0 + w.y - drag.sy) / 10) * 10);
       renderZones();
+    } else if (drag.type === 'band') {
+      const x = Math.min(drag.x0, w.x), y = Math.min(drag.y0, w.y), bw = Math.abs(w.x - drag.x0), bh = Math.abs(w.y - drag.y0);
+      if (bw + bh > 6 / S.view.k) drag.moved = true;
+      drag.box = { x, y, w: bw, h: bh };
+      drag.rect.setAttribute('x', x); drag.rect.setAttribute('y', y); drag.rect.setAttribute('width', bw); drag.rect.setAttribute('height', bh);
+    } else if (drag.type === 'group') {
+      if (!drag.moved) { commit(); drag.moved = true; }
+      const dx = Math.round((w.x - drag.sx) / 10) * 10, dy = Math.round((w.y - drag.sy) / 10) * 10;
+      drag.kpos.forEach(k => { const n = nodeById(k.id); n.x = k.x + dx; n.y = k.y + dy; });
+      drag.zpos.forEach(k => { const o = zoneById(k.id); o.x = k.x + dx; o.y = k.y + dy; });
+      renderZones(); renderEdges(); renderNodes();
     } else if (drag.type === 'connect') {
       const a = pos(drag.from);
       drag.line.setAttribute('d', `M${a.x} ${a.y}L${w.x} ${w.y}`);
@@ -555,6 +624,21 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
   svg.addEventListener('pointerup', ev => {
     if (!drag) return;
     svg.classList.remove('panning');
+    if (drag.type === 'band') {
+      drag.rect.remove();
+      if (!drag.moved) {
+        // a plain click on empty space or a container body
+        if (!drag.additive) { S.multi = null; if (drag.zoneId) select({ type: 'zone', id: drag.zoneId }); else select(null); }
+      } else {
+        const b = drag.box, inBox = (x, y) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+        const nodes = S.model.nodes.filter(n => { const p = pos(n.id); return inBox(p.x, p.y); }).map(n => n.id);
+        const zones = S.model.zones.filter(z => inBox(z.x, z.y) && inBox(z.x + z.w, z.y + z.h)).map(z => z.id);
+        if (drag.additive) setMulti(drag.base.nodes.concat(nodes), drag.base.zones.concat(zones));
+        else setMulti(nodes, zones);
+      }
+      drag = null;
+      return;
+    }
     if (drag.type === 'connect') {
       drag.line.remove();
       const t = document.elementFromPoint(ev.clientX, ev.clientY);
@@ -595,7 +679,9 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
     const host = ev.target.closest('.node');
     if (!host) return;
     const id = host.dataset.id, n = nodeById(id); if (!n) return;
-    select({ type: 'node', id });
+    const inGroup = !!S.multi && S.multi.nodes.includes(id);
+    if (!inGroup) select({ type: 'node', id });
+    const groupSize = inGroup ? S.multi.nodes.length + S.multi.zones.length : 0;
     const notes = n.notes && n.notes.trim();
     ctxMenu(ev.clientX, ev.clientY, [
       { label: 'Technical view', hint: 'double-click', run: () => window.SB.bus.emit('drill', { to: 'technical', nodeId: id }) },
@@ -603,7 +689,7 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
       { label: notes ? 'Notes… ✎' : 'Notes… (new)', run: () => window.SB.notes && window.SB.notes.open(id) },
       { label: 'Ask the agent about it', hint: 'Ctrl+J', run: () => window.SB.agent && window.SB.agent.explain(id) },
       '-',
-      { label: 'Delete', hint: 'Del', disabled: S.mode !== 'topology', run: () => deleteSelection() }
+      { label: inGroup ? `Delete ${groupSize} selected objects` : 'Delete', hint: 'Del', disabled: S.mode !== 'topology', run: () => deleteSelection() }
     ]);
   });
   // Ctrl + mouse wheel anywhere: zoom the whole UI (for 4K screens); the level is remembered
@@ -621,6 +707,26 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
   (function panels() {
     const saved = (() => { try { return JSON.parse(localStorage.getItem('sbsim.panels') || '{}'); } catch (e) { return {}; } })();
     const root = document.documentElement;
+    // the map and the documents keep at least STAGE_MIN pixels, whatever the panels or the UI zoom do
+    const STAGE_MIN = 560;
+    const zoomOf = () => Number(root.style.zoom || 1);
+    function maxWidth(which) {
+      const other = which === 'pal' ? $('#inspector') : $('#palette');
+      const avail = window.innerWidth / zoomOf() - (other ? other.getBoundingClientRect().width / zoomOf() : 0) - STAGE_MIN;
+      return Math.max(180, Math.min(900, Math.floor(avail)));
+    }
+    function clampPanels() {
+      let changed = false;
+      ['insp', 'pal'].forEach(which => {
+        const el = which === 'pal' ? $('#palette') : $('#inspector'); if (!el) return;
+        const w = el.getBoundingClientRect().width / zoomOf(), max = maxWidth(which);
+        if (w > max + 1) { root.style.setProperty(which === 'pal' ? '--pal-w' : '--insp-w', max + 'px'); saved[which] = max; changed = true; }
+      });
+      if (changed) { try { localStorage.setItem('sbsim.panels', JSON.stringify(saved)); } catch (e) { /* ignore */ } fit(); }
+    }
+    window.addEventListener('resize', () => requestAnimationFrame(clampPanels));
+    setTimeout(clampPanels, 0);
+    window.SB.bus.on('appearance:changed', () => setTimeout(clampPanels, 50));
     if (saved.pal) root.style.setProperty('--pal-w', saved.pal + 'px');
     if (saved.insp) root.style.setProperty('--insp-w', saved.insp + 'px');
     $$('.resizer').forEach(h => {
@@ -630,7 +736,7 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
         const startX = ev.clientX, startW = el.getBoundingClientRect().width / (Number(root.style.zoom || 1));
         const move = e => {
           const dx = (e.clientX - startX) / (Number(root.style.zoom || 1));
-          const w = Math.round(Math.min(900, Math.max(180, which === 'pal' ? startW + dx : startW - dx)));
+          const w = Math.round(Math.min(maxWidth(which), Math.max(180, which === 'pal' ? startW + dx : startW - dx)));
           root.style.setProperty(which === 'pal' ? '--pal-w' : '--insp-w', w + 'px'); saved[which] = w;
         };
         const up = () => { h.classList.remove('on'); h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); try { localStorage.setItem('sbsim.panels', JSON.stringify(saved)); } catch (e) { /* ignore */ } fit(); };
@@ -672,6 +778,7 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
 
   function select(sel) {
     S.sel = sel;
+    if (sel) S.multi = null;
     renderNodes(); renderEdges(); renderZones();
     renderInspector();
     if (sel) showTab('props');
@@ -724,16 +831,44 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
     if (ev.ctrlKey && ev.key.toLowerCase() === 'k') { ev.preventDefault(); runAct('search'); return; }
     if (!window.host.isElectron && ev.ctrlKey && ['+', '=', '-', '0'].includes(ev.key)) { ev.preventDefault(); window.SB.host.uiZoom(ev.key === '-' ? 'out' : ev.key === '0' ? 'reset' : 'in'); return; }
     if (typing) return;
-    if (ev.key === 'Escape') { stopAnimations(); select(null); }
-    else if ((ev.key === 'Delete' || ev.key === 'Backspace') && S.sel) deleteSelection();
+    if (ev.key === ' ' && S.level === 'logical' && (document.activeElement === document.body || svg.contains(document.activeElement))) { ev.preventDefault(); if (!spaceDown) { spaceDown = true; svg.classList.add('space-pan'); } return; }
+    if (ev.ctrlKey && ev.key.toLowerCase() === 'a') { if (S.level === 'logical' && S.mode === 'topology') { ev.preventDefault(); selectAll(); } return; }
+    if (ev.key.startsWith('Arrow') && (S.multi || (S.sel && S.sel.type !== 'edge')) && S.level === 'logical' && S.mode === 'topology' && !S.busy) {
+      ev.preventDefault();
+      const step = ev.shiftKey ? 50 : 10, d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[ev.key];
+      const g = selectedSets();
+      if (!ev.repeat || !S._nudging) commit();
+      S._nudging = true; clearTimeout(S._nudgeT); S._nudgeT = setTimeout(() => { S._nudging = false; }, 600);
+      g.nodes.forEach(id => { const n = nodeById(id); n.x += d[0]; n.y += d[1]; });
+      g.zones.forEach(id => { const z = zoneById(id); z.x += d[0]; z.y += d[1]; });
+      afterModelChange(true);
+      return;
+    }
+    if (ev.key === 'Escape') { stopAnimations(); S.multi = null; select(null); }
+    else if ((ev.key === 'Delete' || ev.key === 'Backspace') && (S.sel || S.multi)) deleteSelection();
     else if (ev.ctrlKey && ev.key.toLowerCase() === 'z') undo();
     else if (ev.ctrlKey && ev.key.toLowerCase() === 'y') redo();
     else if (ev.key.toLowerCase() === 'f') fit();
     else if (ev.key.toLowerCase() === 'l' && S.level === 'logical') setMode(S.mode === 'layered' ? 'topology' : 'layered');
     else if (ev.key.toLowerCase() === 'm') runAct('levelmap');
+    else if (ev.key.toLowerCase() === 'o' && !ev.ctrlKey && !ev.altKey && S.level === 'logical') runAct('organize');
   });
+  window.addEventListener('keyup', ev => { if (ev.key === ' ') { spaceDown = false; svg.classList.remove('space-pan'); } });
+  window.addEventListener('blur', () => { spaceDown = false; svg.classList.remove('space-pan'); });
   function deleteSelection() {
-    if (!S.sel || S.mode !== 'topology') return;
+    if (S.mode !== 'topology') return;
+    if (S.multi) {
+      // one undo step for the whole group; containers are removed, their contents only if selected too
+      commit();
+      const nodes = new Set(S.multi.nodes), zones = new Set(S.multi.zones);
+      S.model.nodes = S.model.nodes.filter(n => !nodes.has(n.id));
+      S.model.edges = S.model.edges.filter(e => !nodes.has(e.from) && !nodes.has(e.to));
+      S.model.zones = S.model.zones.filter(z => !zones.has(z.id));
+      toast(`Deleted ${nodes.size} components and ${zones.size} containers. Ctrl+Z restores them.`);
+      S.multi = null; S.sel = null; afterModelChange();
+      return;
+    }
+    if (!S.sel) return;
     commit();
     const { type, id } = S.sel;
     if (type === 'node') { S.model.nodes = S.model.nodes.filter(n => n.id !== id); S.model.edges = S.model.edges.filter(e => e.from !== id && e.to !== id); }
@@ -801,17 +936,33 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
   function renderInspector() {
     const el = $('#tab-props');
     const sel = S.sel;
+    if (S.multi) {
+      const nn = S.multi.nodes.length, zz = S.multi.zones.length;
+      const inner = S.model.edges.filter(e => S.multi.nodes.includes(e.from) && S.multi.nodes.includes(e.to)).length;
+      const kinds = {};
+      S.multi.nodes.forEach(id => { const c = compOf(nodeById(id)); kinds[c.label] = (kinds[c.label] || 0) + 1; });
+      el.innerHTML = `<div class="p-title">${nn + zz} objects selected</div>
+        <div class="p-sub" style="margin:4px 0 12px">${nn} components · ${zz} containers · ${inner} connections between them</div>
+        <div class="row node-actions"><button id="m-del" class="danger">Delete selection</button><button id="m-clear">Clear selection</button></div>
+        <div class="section-title">Selected components</div>
+        <div class="muted" style="line-height:1.7">${Object.entries(kinds).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${esc(k)}${v > 1 ? ` <b>×${v}</b>` : ''}`).join(' · ') || '–'}</div>
+        <div class="section-title">Selection</div>
+        <div class="muted" style="line-height:1.8">Drag one of the selected objects to move all of them · <span class="kbd">←</span><span class="kbd">→</span><span class="kbd">↑</span><span class="kbd">↓</span> nudge (Shift: larger steps) · <span class="kbd">Del</span> delete · <span class="kbd">Ctrl</span>/<span class="kbd">Shift</span> + click adds or removes one · <span class="kbd">Esc</span> clears</div>`;
+      $('#m-del').onclick = () => deleteSelection();
+      $('#m-clear').onclick = () => { S.multi = null; select(null); };
+      return;
+    }
     if (!sel) {
       const n = S.model.nodes.length, z = S.model.zones.length, e = S.model.edges.length;
       el.innerHTML = `<div class="p-title">${esc(S.scenario ? S.scenario.name : 'Architecture')}</div>
         <div class="p-sub" style="margin:4px 0 12px">${n} components · ${z} containers · ${e} connections</div>
         <div class="muted" style="line-height:1.5">${esc(S.scenario ? S.scenario.description : '')}</div>
         <div class="section-title">How to use</div>
-        <div class="muted" style="line-height:1.6">1. Drag components or containers from the left.<br>2. Hover a component and drag its <b style="color:#2ad8ca">●</b> handle onto another to connect.<br>3. Change settings here (public access, MFA, region…).<br>4. <b>Simulate</b> runs traffic and attacks; <b>AI validate</b> lets the LLM judge.<br>5. <b>Layered</b> shows the bottom-up view with the five pillars.<br>6. Double-click a component to drill down to its technical sheet; the <b>Architecture</b> level shows the arc42 view.</div>
+        <div class="muted" style="line-height:1.6">1. Drag components or containers from the left.<br>2. Hover a component and drag its <b style="color:#2ad8ca">●</b> handle onto another to connect.<br>3. Change settings here (public access, MFA, region…).<br>4. <b>Simulate</b> runs traffic and attacks; <b>AI validate</b> lets the LLM judge.<br>5. <b>Layered</b> shows the bottom-up view with the five pillars.<br>6. Double-click a component to drill down to its technical sheet; the <b>Architecture</b> level shows the arc42 view.<br>7. Drag on empty space to select several objects; <b>Space</b> + drag or the middle mouse button pans.</div>
         <div class="section-title">Connection types</div>
         <div id="legendHost">${window.SB.lines ? window.SB.lines.legendHtml() : ''}</div>
         <div class="section-title">Shortcuts</div>
-        <div class="muted" style="line-height:1.9"><span class="kbd">L</span> layered view · <span class="kbd">P</span> presentation · <span class="kbd">F</span> fit · <span class="kbd">Del</span> delete · <span class="kbd">Ctrl+Z</span>/<span class="kbd">Ctrl+Y</span> undo/redo · <span class="kbd">Esc</span> stop animation</div>`;
+        <div class="muted" style="line-height:1.9"><span class="kbd">Ctrl+A</span> select all · <span class="kbd">L</span> layered view · <span class="kbd">P</span> presentation · <span class="kbd">F</span> fit · <span class="kbd">Del</span> delete · <span class="kbd">Ctrl+Z</span>/<span class="kbd">Ctrl+Y</span> undo/redo · <span class="kbd">Esc</span> stop animation</div>`;
       if (window.SB.lines) window.SB.lines.bindLegend($('#legendHost'));
       return;
     }
@@ -1292,11 +1443,15 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
   }
 
   // ---------------------------------------------------------------- AI
-  function aiLog(cls, html) { const d = document.createElement('div'); d.className = 'msg ' + cls; d.innerHTML = html; $('#aiLog').prepend(d); return d; }
+  // the AI validation reports into the AI desk (simulation judge)
+  function aiLog(cls, html) {
+    const h = window.SB.agent ? window.SB.agent.post(html, 'judge') : null;
+    return { set innerHTML(v) { if (h) h.update(v); }, set className(v) { /* style comes from the desk */ }, set textContent(v) { if (h) h.update(esc(v)); } };
+  }
   async function ensureKey() {
     S.settings = await window.host.getSettings();
     if (!window.host.isElectron) { toast('AI needs the desktop app build (key stays in the main process).', 'err'); return false; }
-    if (!S.settings.hasKey) { toast('Add an API key in Settings first.', 'err'); openSettings(); return false; }
+    if (!S.settings.hasKey) { toast('Add an API key in Settings first.', 'err'); openSettings('ai'); return false; }
     return true;
   }
   async function aiValidate() {
@@ -1304,7 +1459,7 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
     if (!(await ensureKey())) return;
     stopAnimations();
     const tok = S.token;
-    S.busy = true; setButtons(); showTab('ai');
+    S.busy = true; setButtons();
     const pending = aiLog('bot', '<span class="spinner"></span>AI red team is analysing the architecture…');
     banner('info', 'AI judge is validating the simulation…', 'The LLM receives the map as JSON and simulates attacks.');
     try {
@@ -1335,87 +1490,12 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
       banner(null);
     } finally { if (tok === S.token) { S.busy = false; setButtons(); } }
   }
-  async function aiCommand() {
-    const text = $('#aiCmd').value.trim(); if (!text) return;
-    if (!(await ensureKey())) return;
-    aiLog('user', esc(text));
-    const pending = aiLog('bot', '<span class="spinner"></span>Planning the change…');
-    $('#aiRun').disabled = true;
-    try {
-      const r = await window.AI.command(S.model, text);
-      pending.innerHTML = `${esc(r.explanation || 'Done.')}<div class="muted" style="margin-top:4px">${r.actions.length} actions</div>`;
-      $('#aiCmd').value = '';
-      await applyActions(r.actions);
-    } catch (err) { pending.className = 'msg err'; pending.textContent = 'AI command failed: ' + err.message; }
-    finally { $('#aiRun').disabled = false; }
-  }
-  $('#aiRun').addEventListener('click', aiCommand);
-  $('#aiValidate2').addEventListener('click', aiValidate);
-  $('#aiCmd').addEventListener('keydown', ev => { if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) aiCommand(); });
+  // map changes by instruction now go through the AI desk (app guide)
+
 
   // ---------------------------------------------------------------- settings
-  async function openSettings() {
-    const s = await window.host.getSettings();
-    const card = $('#modalCard');
-    card.innerHTML = `<h2>Settings</h2><div class="muted" style="margin-bottom:14px">The API key is encrypted with Windows (DPAPI via Electron safeStorage) and only used by the app's main process.</div>
-      <div class="field"><label>AI provider</label><select id="s-provider"><option value="anthropic">Anthropic (Claude)</option><option value="openai">OpenAI</option><option value="azure">Azure OpenAI / Foundry</option></select></div>
-      <div class="field"><label>Model (optional)</label><input id="s-model" type="text" placeholder="default: claude-sonnet-5-5 / gpt-4o" value="${esc(s.model || '')}"></div>
-      <div id="s-azure">
-        <div class="field"><label>Sign-in</label><select id="s-azauth"><option value="entra">Entra ID with your Azure CLI sign-in (no key stored)</option><option value="key">API key</option></select></div>
-        <div class="field"><label>Azure endpoint</label><input id="s-endpoint" type="text" placeholder="https://<resource>.openai.azure.com" value="${esc(s.azureEndpoint || '')}"></div>
-        <div class="field"><label>Deployment name</label><input id="s-deploy" type="text" value="${esc(s.azureDeployment || '')}"></div>
-        <div class="field"><label>API version</label><input id="s-apiver" type="text" value="${esc(s.azureApiVersion || '2024-10-21')}"></div>
-        <div class="muted" style="margin:-2px 0 10px">Already have a model deployed in your subscription? Pick it with <button class="linkbtn" id="s-azcheck2">Check Azure connection…</button></div>
-      </div>
-      <div class="field" id="s-keyfield"><label>API key ${s.hasApiKey ? '<span style="color:#2ad8ca">(stored)</span>' : ''}</label><input id="s-key" type="password" placeholder="${s.hasApiKey ? 'leave empty to keep the stored key' : 'paste your key'}"></div>
-      <div class="section-title">GitHub (online repositories)</div>
-      <div class="grid2"><div class="field"><label>Owner / organisation</label><input id="s-ghowner" type="text" placeholder="e.g. speed-brain-ai" value="${esc(s.githubOwner || '')}"></div>
-      <div class="field"><label>Personal access token ${s.hasGithubToken ? '<span style="color:#2ad8ca">(stored)</span>' : ''}</label><input id="s-ghtoken" type="password" placeholder="${s.hasGithubToken ? 'leave empty to keep' : 'fine-grained token: repo create + contents'}"></div></div>
-      <div class="section-title">Azure CLI deployment defaults <span class="spacer"></span><button class="linkbtn" id="s-azcheck">Check Azure connection…</button></div>
-      <div class="grid2"><div class="field"><label>Subscription ID (optional)</label><input id="s-azsub" type="text" value="${esc(s.azSubscription || '')}"></div>
-      <div class="field"><label>Resource group</label><input id="s-azrg" type="text" value="${esc(s.azResourceGroup || 'rg-sbsim-demo')}"></div>
-      <div class="field"><label>Location</label><input id="s-azloc" type="text" value="${esc(s.azLocation || 'germanywestcentral')}"></div>
-      <div class="field"><label>Deployment stack name</label><input id="s-azstack" type="text" value="${esc(s.azStack || 'stack-sbsim')}"></div></div>
-      <div class="section-title">Display</div>
-      <div class="row" style="align-items:center"><label for="s-zoom" style="min-width:90px">UI zoom</label><input id="s-zoom" type="range" min="50" max="300" step="5" value="${Math.round((s.uiZoom || 1) * 100)}" style="flex:1"><span id="s-zoomv" style="min-width:52px;text-align:right">${Math.round((s.uiZoom || 1) * 100)} %</span><button id="s-zoomauto" title="Pick a zoom from the screen size">Auto</button></div>
-      <div class="muted" style="margin:4px 0 8px">Also: Ctrl + mouse wheel, Ctrl + / Ctrl − / Ctrl 0. Drag the edges of the side panels to make them wider (double-click resets).</div>
-      <div class="section-title">Notes</div>
-      <label class="check"><input id="s-notesrepo" type="checkbox" ${s.notesToRepo ? 'checked' : ''}> Export notes to the repository (docs/notes/*.md) when creating or syncing a local / GitHub repository</label>
-      <div class="muted" style="margin:4px 0 8px">Off: notes stay in the app and are removed from the repository copy of the project file. Mind public repositories.</div>
-      <div class="section-title">Search</div>
-      <label class="check"><input id="s-semantic" type="checkbox" ${s.semanticSearch ? 'checked' : ''}> Semantic search with BGE-M3 (multilingual, runs locally; one-time download of about 570 MB)</label>
-      <div class="row" style="align-items:center;margin-top:6px"><button id="s-semprep">Download / load model now</button><span class="muted" id="s-semstate">–</span></div>
-      <div class="section-title">Icons</div>
-      <div class="muted" style="margin-bottom:8px">Optional: download Microsoft's official Azure architecture icons (SVG) and choose the folder. Matching icons replace the built-in glyphs.</div>
-      <div class="row"><button id="s-icons">Choose icon pack folder…</button><span class="muted" style="align-self:center">${esc(s.iconFolder || 'none')}</span></div>
-      <div class="actions">${s.hasApiKey ? '<button id="s-clear" class="danger">Remove key</button>' : ''}<button id="s-test">Test connection</button><button id="s-cancel">Cancel</button><button id="s-save" class="primary">Save</button></div>`;
-    $('#s-provider').value = s.provider || 'anthropic';
-    $('#s-azauth').value = s.azureAuth === 'entra' ? 'entra' : 'key';
-    const toggleAz = () => { const az = $('#s-provider').value === 'azure'; $('#s-azure').style.display = az ? '' : 'none'; $('#s-keyfield').style.display = az && $('#s-azauth').value === 'entra' ? 'none' : ''; };
-    toggleAz(); $('#s-provider').addEventListener('change', toggleAz); $('#s-azauth').addEventListener('change', toggleAz);
-    ['#s-azcheck', '#s-azcheck2'].forEach(id => { $(id).onclick = () => { closeModal(); runAct('azcheck'); }; });
-    const collect = () => { const p = { provider: $('#s-provider').value, model: $('#s-model').value.trim(), azureEndpoint: $('#s-endpoint').value.trim(), azureDeployment: $('#s-deploy').value.trim(), azureApiVersion: $('#s-apiver').value.trim(), azureAuth: $('#s-azauth').value, githubOwner: $('#s-ghowner').value.trim(), azSubscription: $('#s-azsub').value.trim(), azResourceGroup: $('#s-azrg').value.trim(), azLocation: $('#s-azloc').value.trim(), azStack: $('#s-azstack').value.trim() }; const k = $('#s-key').value.trim(); if (k) p.apiKey = k; const g = $('#s-ghtoken').value.trim(); if (g) p.githubToken = g; return p; };
-    const zv = () => { $('#s-zoomv').textContent = $('#s-zoom').value + ' %'; };
-    $('#s-zoom').addEventListener('input', zv);
-    $('#s-zoom').addEventListener('change', async () => { const f = await window.SB.host.uiZoom(Number($('#s-zoom').value) / 100); $('#s-zoom').value = Math.round(f * 100); zv(); });
-    $('#s-zoomauto').onclick = async () => { const f = await window.SB.host.uiZoom('reset'); $('#s-zoom').value = Math.round(f * 100); zv(); };
-    const semLine = st => { const el = $('#s-semstate'); if (el && st) el.textContent = `${st.state}${st.message ? ': ' + st.message : ''}${st.cached != null ? ` · ${st.cached} cached vectors` : ''}`; };
-    window.SB.host.searchStatus().then(semLine).catch(() => {});
-    window.SB.host.onSearchState(semLine);
-    $('#s-semprep').onclick = async () => { $('#s-semprep').disabled = true; try { semLine(await window.SB.host.searchPrepare()); } catch (e) { semLine({ state: 'error', message: e.message }); } $('#s-semprep').disabled = false; };
-    $('#s-cancel').onclick = closeModal;
-    $('#s-save').onclick = async () => { await window.host.setSettings(Object.assign(collect(), { notesToRepo: $('#s-notesrepo').checked, semanticSearch: $('#s-semantic').checked })); closeModal(); toast('Settings saved.', 'good'); window.SB.bus.emit('settings:changed'); };
-    if ($('#s-clear')) $('#s-clear').onclick = async () => { await window.host.setSettings({ apiKey: '' }); closeModal(); toast('API key removed.'); };
-    $('#s-test').onclick = async () => {
-      await window.host.setSettings(collect());
-      $('#s-test').textContent = 'Testing…';
-      try { const r = await window.host.llm('Reply with the JSON object {"ok":true} only.', 'ping', 50); toast('Connection OK: ' + r.slice(0, 60), 'good'); }
-      catch (err) { toast('Connection failed: ' + err.message, 'err'); }
-      $('#s-test').textContent = 'Test connection';
-    };
-    $('#s-icons').onclick = async () => { const files = await window.host.pickIconFolder(); if (files) { const n = I.applyIconPack(files); toast(`Icon pack loaded: ${n} components matched.`, 'good'); rebuildIcons(); closeModal(); } };
-    $('#modal').classList.remove('hidden');
-  }
+  // the settings dialog lives in settings.js
+  function openSettings(section) { return window.SB.settings ? window.SB.settings.open(section) : null; }
   function closeModal() { $('#modal').classList.add('hidden'); }
   $('#modal').addEventListener('click', ev => { if (ev.target.id === 'modal') closeModal(); });
   function rebuildIcons() { els.nodes.forEach(g => { g._sig = null; }); buildPalette($('#paletteSearch').value); renderAll(); renderInspector(); }
@@ -1442,9 +1522,12 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
     clone.querySelector('#viewport').setAttribute('transform', `translate(${-minx},${-miny})`);
     clone.querySelector('#fxLayer').innerHTML = '';
     const bg = clone.querySelector('#bg'); bg.setAttribute('x', 0); bg.setAttribute('y', 0); bg.setAttribute('width', w); bg.setAttribute('height', h);
-    const solid = document.createElementNS(SVGNS, 'rect'); solid.setAttribute('width', w); solid.setAttribute('height', h); solid.setAttribute('fill', '#0b0b0c');
+    const solid = document.createElementNS(SVGNS, 'rect'); solid.setAttribute('width', w); solid.setAttribute('height', h); const cs = getComputedStyle(document.documentElement);
+    const bgCol = cs.getPropertyValue('--bg').trim();
+    solid.setAttribute('fill', !bgCol || bgCol === 'transparent' ? '#f3f4f6' : bgCol);
     clone.insertBefore(solid, bg);
-    const xml = new XMLSerializer().serializeToString(clone);
+    // the exported image is a standalone SVG: resolve the theme variables to the current colours and fonts
+    const xml = new XMLSerializer().serializeToString(clone).replace(/var\((--[\w-]+)(?:\s*,\s*((?:[^()]|\([^()]*\))*))?\)/g, (m, n, fb) => cs.getPropertyValue(n).trim() || (fb || '').trim());
     const img = new Image();
     const url = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(xml)));
     await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
@@ -1484,6 +1567,9 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
   $$('#viewSeg button').forEach(b => b.addEventListener('click', () => setMode(b.dataset.view)));
   const ACTIONS = {
     export: exportPng,
+    organize: async () => { if (S.level !== 'logical') await window.SB.levels.go('logical'); if (S.mode !== 'topology') setMode('topology'); return window.SB.organize && window.SB.organize.run({}); },
+    'organize-local': async () => { if (S.level !== 'logical') await window.SB.levels.go('logical'); if (S.mode !== 'topology') setMode('topology'); return window.SB.organize && window.SB.organize.run({ agent: false }); },
+    'select-all': () => selectAll(),
     buildup: async () => { if (S.level !== 'logical') await window.SB.levels.go('logical'); buildUp(); },
     simulate: async () => { if (S.level !== 'logical') await window.SB.levels.go('logical'); simulate(); },
     chaos: async () => { if (S.level !== 'logical') await window.SB.levels.go('logical'); chaos(); },
@@ -1511,10 +1597,10 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
   window.SB.core = {
     S, C, I, EN, $, $$, esc, sleep, mk, svg, L, els, EDGE_STYLE, styleOf, markerId, allKinds, playEdges, curve, bez, pathD, DASH,
     nodeById, zoneById, compOf, newId, addNode, freeSpot, guessEdgeKind, pos,
-    commit, afterModelChange, renderAll, renderNodes, renderEdges, renderInspector, updateStatus, select, showTab,
+    commit, afterModelChange, renderAll, renderNodes, renderEdges, renderZones, renderInspector, updateStatus, select, showTab, isSel, setMulti, selectAll,
     setMode, fit, applyView, loadModel, loadScenario, normalizeModel, renderPng, exportPng,
     toast, banner, flashNode, popNode, animateDraw, runPath, travel, segmentGeo, stopAnimations, setButtons, clearEffects, nodeEl,
-    simulate, chaos, buildUp, applyFix, applyActions, aiValidate, aiCommand, openSettings, closeModal, findingHtml, bindFindingButtons, rebuildIcons,
+    simulate, chaos, buildUp, applyFix, applyActions, aiValidate, openSettings, closeModal, findingHtml, bindFindingButtons, rebuildIcons,
     ACTIONS, runAct, closeMenus
   };
   // test hook (used by the automated smoke test only)

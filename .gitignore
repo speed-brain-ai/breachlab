@@ -14,3 +14,8 @@ Thumbs.db
 
 # local Azure icon pack (Microsoft terms of use): keep it out of the repository
 icons/
+
+# release artefacts made by the scripts
+build/hf-bge-m3/
+*.zip
+*.sha256

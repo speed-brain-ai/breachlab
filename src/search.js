@@ -165,7 +165,8 @@
     const f = pal && pal.querySelector('.sp-foot'); if (!f) return;
     const c = corpus;
     const mode = sem.enabled ? `Hybrid: keywords + BGE-M3 (${esc(sem.state)}${sem.message ? ': ' + esc(sem.message) : ''})` : 'Keyword search · semantic search with BGE-M3 can be switched on in Settings → Search';
-    f.innerHTML = `<span>${c ? `${c.docs.length} items in ${c.projects} project${c.projects === 1 ? '' : 's'} + Azure service catalog` : 'Loading…'}</span><span style="margin-left:auto">${mode}</span>`;
+    const L = (x, v) => (window.SB.i18n ? window.SB.i18n.t(x, v) : x);
+    f.innerHTML = `<span>${c ? L(c.projects === 1 ? '{n} items in {m} project + Azure service catalog' : '{n} items in {m} projects + Azure service catalog', { n: c.docs.length, m: c.projects }) : L('Loading…')}</span><span style="margin-left:auto">${mode}</span>`;
   }
   function draw(q) {
     const list = pal.querySelector('.sp-list'), c = corpus;

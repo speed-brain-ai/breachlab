@@ -72,44 +72,26 @@ Return ONE JSON object only, no markdown:
 {"answer":"2-6 sentences","recommendations":[{"title":"short","why":"1-2 sentences","tradeoffs":"1 sentence"}],"actions":[ optional edit actions using the same schema as the map editor: {"op":"add","id":"new-id","kind":"<component kind>","near":"existing id"} | {"op":"connect","from":"id","to":"id","kind":"traffic"} | {"op":"set","id":"id","props":{...}} | {"op":"remove","id":"id"} ]}
 Only propose actions that implement your recommendations. Use existing ids from the JSON and component kinds from this list: ${C.COMPONENTS.map(c => c.kind).join(', ')}.`;
 
-  async function ask(text) {
-    const q = (text || $('#aiCmd').value).trim();
-    if (!q) { toast('Type a question or pick a suggestion.'); return; }
-    core.showTab('ai');
-    const log = (cls, html) => { const d = document.createElement('div'); d.className = 'msg ' + cls; d.innerHTML = html; $('#aiLog').prepend(d); return d; };
-    log('user', `<b>${esc(domainName(domain))}</b> · ${esc(q)}`);
-    const st = await window.host.getSettings();
-    const useLlm = window.host.isElectron && st.hasKey;
-    const pending = log('bot', useLlm ? '<span class="spinner"></span>Consultant is thinking…' : '');
-    let r;
-    try {
-      if (useLlm) {
-        const user = JSON.stringify({ domain, question: q, project: S.project ? { name: S.project.name, goals: S.project.goals, kpis: S.project.kpis.map(k => ({ name: k.name, target: k.target, unit: k.unit, actual: k.actual })), constraints: S.project.constraints, decisions: S.project.adrs.map(a => a.title) } : null, architecture: window.AI.compactModel(S.model), findings: S.findings.slice(0, 15).map(f => ({ severity: f.severity, title: f.title })) });
-        const raw = await window.host.llm(SYSTEM, user, 3000);
-        const t = raw.replace(/```json|```/g, ''); r = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
-        r.recommendations = Array.isArray(r.recommendations) ? r.recommendations : []; r.actions = Array.isArray(r.actions) ? r.actions : [];
-      } else {
-        r = playbook(domain);
-        r.answer = `Built-in playbook for ${domainName(domain).toLowerCase()} applied to your map${S.project ? ' and KPIs of "' + S.project.name + '"' : ''}. Add an API key in Settings for an answer to your exact question.`;
-      }
-    } catch (err) { pending.className = 'msg err'; pending.textContent = 'Consultant failed: ' + err.message; return; }
-    pending.innerHTML = `${esc(r.answer || '')}${r.recommendations.length ? '<h4>Recommendations</h4>' : ''}<ul>${r.recommendations.map(x => `<li><b>${esc(x.title)}</b>: ${esc(x.why || '')}${x.tradeoffs ? ` <span class="muted">Trade-off: ${esc(x.tradeoffs)}</span>` : ''}</li>`).join('')}</ul>${r.actions.length ? `<button class="primary" data-apply="1">Apply ${r.actions.length} proposed change${r.actions.length > 1 ? 's' : ''} to the map</button>` : ''}`;
-    const btn = pending.querySelector('[data-apply]');
-    if (btn) btn.onclick = async () => {
-      btn.disabled = true;
-      const fixes = r.actions.filter(a => a.op === 'fix'), acts = r.actions.filter(a => a.op !== 'fix');
-      if (S.level !== 'logical') await window.SB.levels.go('logical');
-      for (const a of fixes) await core.applyFix(a.finding, true);
-      if (acts.length) await core.applyActions(acts);
-      toast('Proposal applied. Run the simulation to verify.', 'good');
-    };
-    $('#aiCmd').value = '';
+  // headless: the AI desk asks the consultant; returns { answer, recommendations, actions, offline }
+  async function consult(q, d) {
+    d = DOMAIN_NAMES[d] ? d : domain;
+    const st = await window.host.getSettings().catch(() => ({}));
+    if (window.host.isElectron && st.hasKey) {
+      const user = JSON.stringify({ domain: d, question: q, project: S.project ? { name: S.project.name, goals: S.project.goals, kpis: S.project.kpis.map(k => ({ name: k.name, target: k.target, unit: k.unit, actual: k.actual })), constraints: S.project.constraints, decisions: S.project.adrs.map(a => a.title) } : null, architecture: window.AI.compactModel(S.model), findings: (S.findings || []).slice(0, 15).map(f => ({ severity: f.severity, title: f.title })) });
+      const raw = await window.host.llm(SYSTEM, user, 3000);
+      const t = raw.replace(/```json|```/g, ''); const r = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
+      r.recommendations = Array.isArray(r.recommendations) ? r.recommendations : []; r.actions = Array.isArray(r.actions) ? r.actions : [];
+      return Object.assign(r, { domain: d, offline: false });
+    }
+    const r = playbook(d);
+    r.answer = `Built-in playbook for ${domainName(d).toLowerCase()} applied to your map${S.project ? ' and the KPIs of "' + S.project.name + '"' : ''}. With an AI provider (Settings → AI) I answer your exact question.`;
+    return Object.assign(r, { domain: d, offline: true });
   }
-  function domainName(d) { return { application: 'Application', hosting: 'Model hosting', network: 'Network security', data: 'Data and GDPR', cost: 'Cost' }[d]; }
-  function quick() { $('#advQuick').innerHTML = QUICK[domain].map(q => `<button data-q="${esc(q)}">${esc(q)}</button>`).join(''); $$('#advQuick [data-q]').forEach(b => b.onclick = () => ask(b.dataset.q)); }
-  $$('#advisorDomains [data-domain]').forEach(b => b.onclick = () => { $$('#advisorDomains [data-domain]').forEach(x => x.classList.remove('on')); b.classList.add('on'); domain = b.dataset.domain; quick(); });
-  $('#advAsk').onclick = () => ask();
-  quick();
-  core.ACTIONS.advisor = () => core.showTab('ai');
-  window.SB.advisor = { ask, playbook, setDomain: d => { domain = d; quick(); } };
+  // the old entry point goes through the AI desk now
+  async function ask(text) { return window.SB.agent.send(text, 'consultant', domain); }
+  const DOMAIN_NAMES = { application: 'Application', hosting: 'Model hosting', network: 'Network security', data: 'Data and GDPR', cost: 'Cost' };
+  function domainName(d) { return DOMAIN_NAMES[d] || d; }
+  // "AI consultant" in the menu opens the AI desk with the consultant
+  core.ACTIONS.advisor = () => window.SB.agent.openDesk('consultant');
+  window.SB.advisor = { ask, consult, playbook, QUICK, domainName, setDomain: d => { if (DOMAIN_NAMES[d]) domain = d; } };
 })();

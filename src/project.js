@@ -66,17 +66,20 @@
   ];
 
   function uid() { return Math.random().toString(36).slice(2, 10); }
+  // presets: starter KPIs, stakeholders, decisions, goals and constraints. A blank canvas starts empty
+  // (blank canvas = blank architecture) unless presets are asked for explicitly.
   function newProject(o) {
     o = o || {};
     const bp = o.blueprint || 'baseline';
-    const kpis = KPI_PRESETS.common.concat(KPI_PRESETS[bp] || []).map(k => Object.assign({ id: uid(), unit: METRICS[k.metric] ? METRICS[k.metric].unit : '', actual: null, status: 'open' }, k));
+    const presets = o.presets != null ? !!o.presets : bp !== 'blank';
+    const kpis = presets ? KPI_PRESETS.common.concat(KPI_PRESETS[bp] || []).map(k => Object.assign({ id: uid(), unit: METRICS[k.metric] ? METRICS[k.metric].unit : '', actual: null, status: 'open' }, k)) : [];
     return {
-      id: uid(), name: o.name || 'New AI solution', customer: o.customer || 'Contoso AG', description: o.description || '',
+      id: uid(), name: o.name || 'New AI solution', customer: o.customer || (presets ? 'Contoso AG' : ''), description: o.description || '',
       blueprint: bp, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
-      goals: o.goals || ['Employees get trustworthy AI assistance on company data', 'All data stays in the EU and on private networks', 'The environment can be rebuilt from code in under an hour'],
-      constraints: o.constraints || ['Microsoft Azure, EU regions only', 'Existing campus connectivity via ExpressRoute', 'Entra ID as the only identity provider', 'EU AI Act and GDPR apply'],
-      kpis, stakeholders: JSON.parse(JSON.stringify(STAKEHOLDER_PRESET)),
-      adrs: ADR_PRESET.map((a, i) => Object.assign({ id: 'ADR-' + String(i + 1).padStart(3, '0'), status: 'Accepted', date: new Date().toISOString().slice(0, 10) }, a)),
+      goals: o.goals || (presets ? ['Employees get trustworthy AI assistance on company data', 'All data stays in the EU and on private networks', 'The environment can be rebuilt from code in under an hour'] : []),
+      constraints: o.constraints || (presets ? ['Microsoft Azure, EU regions only', 'Existing campus connectivity via ExpressRoute', 'Entra ID as the only identity provider', 'EU AI Act and GDPR apply'] : []),
+      kpis, stakeholders: presets ? JSON.parse(JSON.stringify(STAKEHOLDER_PRESET)) : [],
+      adrs: presets ? ADR_PRESET.map((a, i) => Object.assign({ id: 'ADR-' + String(i + 1).padStart(3, '0'), status: 'Accepted', date: new Date().toISOString().slice(0, 10) }, a)) : [],
       repo: { mode: 'none', localPath: '', url: '', name: slug(o.name || 'new-ai-solution'), lastSync: null },
       simulations: []
     };
@@ -174,9 +177,9 @@
     const inTab = new Set(window.SB.tabs ? window.SB.tabs.openProjectIds() : (cur ? [cur] : []));
     $('#modalCard').className = 'modal-card wide';
     $('#modalCard').innerHTML = `<h2>Projects</h2><div class="muted" style="margin-bottom:10px">Saved automatically. Deleted projects move to the trash folder, so they can be recovered from there.${note ? ' <b style="color:var(--primary)">' + esc(note) + '</b>' : ''}</div>
-      <input id="pl-filter" type="search" placeholder="Filter projects…" style="width:100%;margin-bottom:8px">
+      <div class="ps-bar"><input id="pl-filter" type="search" placeholder="Search projects: name, customer, goals, KPIs, decisions, use cases, components, notes…"><span id="pl-count" class="muted"></span></div>
       <div style="max-height:56vh;overflow:auto"><table class="plib"><thead><tr><th>Project</th><th>Customer</th><th>Components</th><th>Updated</th><th></th></tr></thead><tbody>
-      ${list.map(p => `<tr data-row="${esc(p.id)}" class="${p.id === cur ? 'cur' : ''}"><td><b>${esc(p.name)}</b>${p.id === cur ? ' <span class="status pass">active tab</span>' : inTab.has(p.id) ? ' <span class="status open">open in a tab</span>' : ''}</td><td>${esc(p.customer)}</td><td>${p.nodes}</td><td class="muted">${esc(String(p.updatedAt).slice(0, 16).replace('T', ' '))}</td>
+      ${list.map(p => `<tr data-row="${esc(p.id)}" class="${p.id === cur ? 'cur' : ''}"><td><b>${esc(p.name)}</b>${p.id === cur ? ' <span class="status pass">active tab</span>' : inTab.has(p.id) ? ' <span class="status open">open in a tab</span>' : ''}<div class="ps-snip"></div></td><td>${esc(p.customer)}</td><td>${p.nodes}</td><td class="muted">${esc(String(p.updatedAt).slice(0, 16).replace('T', ' '))}</td>
         <td style="text-align:right;white-space:nowrap"><button data-open="${esc(p.id)}" ${p.id === cur ? 'disabled' : ''}>${inTab.has(p.id) ? 'Show' : 'Open'}</button> <button class="danger" data-del="${esc(p.id)}">Delete</button></td></tr>`).join('') || '<tr><td colspan="5" class="muted">No projects yet.</td></tr>'}
       </tbody></table></div>
       <div class="actions"><button id="pl-trash" style="margin-right:auto">Open trash folder</button>${cur ? '<button id="pl-edit">Edit current project…</button><button id="pl-export">Save copy as file…</button>' : ''}<button id="pl-import">Import file…</button><button id="pl-new">New project…</button><button id="pl-close" class="primary">Close</button></div>`;
@@ -187,7 +190,23 @@
     $('#pl-trash').onclick = () => window.SB.host.projectsOpenTrash();
     if ($('#pl-edit')) $('#pl-edit').onclick = () => { core.showTab('project'); editor('general'); };
     if ($('#pl-export')) $('#pl-export').onclick = save;
-    $('#pl-filter').addEventListener('input', () => { const q = $('#pl-filter').value.toLowerCase(); $$('#modalCard [data-row]').forEach(r => { r.style.display = r.textContent.toLowerCase().includes(q) ? '' : 'none'; }); });
+    // full-text search over the content of all projects
+    const body = $('#modalCard .plib tbody'), rows = $$('#modalCard [data-row]');
+    let qTimer = null, qSeq = 0;
+    const runSearch = async () => {
+      const q = $('#pl-filter').value.trim(), seq = ++qSeq;
+      if (!q || !window.SB.projectSearch) { rows.forEach(r => { r.style.display = ''; r.querySelector('.ps-snip').innerHTML = ''; body.appendChild(r); }); $('#pl-count').textContent = ''; return; }
+      const res = await window.SB.projectSearch.search(q, 'all');
+      if (seq !== qSeq || !$('#pl-count')) return;
+      const by = new Map(res.map(r => [r.doc.id, r]));
+      rows.forEach(r => { r.style.display = by.has(r.dataset.row) ? '' : 'none'; r.querySelector('.ps-snip').innerHTML = ''; });
+      res.forEach(r => { const row = rows.find(x => x.dataset.row === r.doc.id); if (!row) return; row.querySelector('.ps-snip').innerHTML = window.SB.projectSearch.explain(r, q, esc); body.appendChild(row); });
+      rows.filter(r => !by.has(r.dataset.row)).forEach(r => body.appendChild(r));
+      $('#pl-count').textContent = `${res.length} of ${list.length} project${list.length === 1 ? '' : 's'}`;
+    };
+    $('#pl-filter').addEventListener('input', () => { clearTimeout(qTimer); qTimer = setTimeout(runSearch, 120); });
+    $('#pl-filter').addEventListener('keydown', ev => { if (ev.key === 'Enter') { const first = rows.find(r => r.style.display !== 'none' && !r.querySelector('[data-open]').disabled); if (first) first.querySelector('[data-open]').click(); } });
+    setTimeout(() => { if ($('#pl-filter')) $('#pl-filter').focus(); }, 30);
     $$('#modalCard [data-open]').forEach(b => b.onclick = async () => { await openFromLibrary(b.dataset.open); core.closeModal(); toast('Opened ' + S.project.name, 'good'); });
     $$('#modalCard [data-del]').forEach(b => b.onclick = () => {
       const id = b.dataset.del, row = b.closest('tr'), p = list.find(x => x.id === id);
@@ -214,33 +233,83 @@
   }
 
   // --------------------------------------------------------------- wizard: new project
-  function wizard() {
+  const WIZ_DEFAULT = {
+    name: 'AI assistant for engineering', customer: 'Contoso AG, Engineering',
+    description: 'Engineers ask questions about internal standards, test reports and SAP data in Teams; answers cite their sources and respect document permissions.',
+    blueprint: 'hybrid-chatbot',
+    goals: ['Employees get trustworthy AI assistance on company data', 'All data stays in the EU and on private networks', 'The environment can be rebuilt from code in under an hour'],
+    repoMode: 'none', repoName: 'ai-assistant-engineering', extras: null
+  };
+  // state: values to show (after the project agent); without state the wizard starts fresh
+  function wizard(state) {
+    if (state && (typeof state !== 'object' || state instanceof Event)) state = null;   // called as a click handler
+    if (!state || !state.keepAgent) { if (window.SB.projectAgent) window.SB.projectAgent.forgetWizard(); }
+    const st = Object.assign({}, WIZ_DEFAULT, state || {});
     const bps = window.Scenarios.SCENARIOS.filter(s => s.group !== 'Challenges');
+    const x = st.extras || {};
+    const n = (k, one, many) => (x[k] || []).length ? `${x[k].length} ${x[k].length === 1 ? one : many}` : '';
+    const extrasLine = [n('kpis', 'KPI', 'KPIs'), n('stakeholders', 'stakeholder', 'stakeholders'), n('constraints', 'constraint', 'constraints'), n('adrs', 'proposed decision', 'proposed decisions')].filter(Boolean).join(', ');
     $('#modalCard').className = 'modal-card wide';
-    $('#modalCard').innerHTML = `<h2>New project</h2><div class="muted" style="margin-bottom:14px">A project bundles the customer's goals, KPIs, stakeholders and decisions with the architecture map. The Git repository becomes the source of truth for documents and deployment plans.</div>
+    $('#modalCard').innerHTML = `<div class="pa-head"><h2>New project</h2><span class="spacer"></span><button id="w-agent" class="pa-agentbtn" title="A conversation that works out purpose, users, data, goals, KPIs, stakeholders and constraints, and fills this form">✦ Describe with the agent…</button></div>
+      <div class="muted" style="margin-bottom:14px">A project bundles the customer's goals, KPIs, stakeholders and decisions with the architecture map. The Git repository becomes the source of truth for documents and deployment plans.</div>
+      ${extrasLine ? `<div class="pa-extras"><b>From the project agent:</b> ${esc(extrasLine)}. They are added to the presets when you create the project. <button class="linkbtn" id="w-agent2">Continue with the agent</button></div>` : ''}
       <div class="grid2">
-        <div class="field"><label>Project name</label><input id="w-name" type="text" value="AI assistant for engineering"></div>
-        <div class="field"><label>Customer / department</label><input id="w-cust" type="text" value="Contoso AG, Engineering"></div>
+        <div class="field"><label>Project name</label><input id="w-name" type="text" value="${esc(st.name)}"></div>
+        <div class="field"><label>Customer / department</label><input id="w-cust" type="text" value="${esc(st.customer)}"></div>
       </div>
-      <div class="field"><label>Description (what should the IT solution do?)</label><textarea id="w-desc" rows="3">Engineers ask questions about internal standards, test reports and SAP data in Teams; answers cite their sources and respect document permissions.</textarea></div>
-      <div class="field"><label>Start from blueprint</label><div class="order-cards" id="w-bps">${bps.map((b, i) => `<div class="order-card ${b.id === 'hybrid-chatbot' ? 'on' : ''}" data-bp="${b.id}"><b>${esc(b.name)}</b><div class="muted" style="margin-top:4px;font-size:11.5px;line-height:1.4">${esc(b.description)}</div></div>`).join('')}</div></div>
-      <div class="field"><label>Goals (one per line)</label><textarea id="w-goals" rows="3">Employees get trustworthy AI assistance on company data
-All data stays in the EU and on private networks
-The environment can be rebuilt from code in under an hour</textarea></div>
+      <div class="field"><label>Description (what should the IT solution do?)</label><textarea id="w-desc" rows="3">${esc(st.description)}</textarea></div>
+      <div id="w-similar" class="ps-similar"></div>
+      <div class="field"><label>Start from blueprint</label><div class="order-cards" id="w-bps">${bps.map(b => `<div class="order-card ${b.id === st.blueprint ? 'on' : ''}" data-bp="${b.id}"><b>${esc(b.name)}</b><div class="muted" style="margin-top:4px;font-size:11.5px;line-height:1.4">${esc(b.description)}</div></div>`).join('')}</div></div>
+      <div class="field"><label>Goals (one per line)</label><textarea id="w-goals" rows="3">${esc((st.goals || []).join('\n'))}</textarea></div>
       <div class="section-title">Source of truth</div>
       <div class="grid2">
         <div class="field"><label>Repository</label><select id="w-repo"><option value="none">Decide later</option><option value="local">Local Git repository</option><option value="github">GitHub (online)</option><option value="both">Local + GitHub</option></select></div>
-        <div class="field"><label>Repository name</label><input id="w-repname" type="text" value="ai-assistant-engineering"></div>
+        <div class="field"><label>Repository name</label><input id="w-repname" type="text" value="${esc(st.repoName)}"></div>
       </div>
-      <div class="muted">Presets for KPIs (from the blueprint), stakeholders and five starter ADRs are added and can be edited afterwards.</div>
+      <label class="check"><input id="w-presets" type="checkbox"> Start with presets: KPIs from the blueprint, typical stakeholders, five starter decisions (ADRs), goals and constraints</label>
+      <div class="muted" id="w-presets-hint" style="margin-top:4px"></div>
       <div class="actions"><button id="w-cancel">Cancel</button><button id="w-create" class="primary">Create project</button></div>`;
-    let bp = 'hybrid-chatbot';
-    $$('#w-bps .order-card').forEach(c => c.onclick = () => { $$('#w-bps .order-card').forEach(x => x.classList.remove('on')); c.classList.add('on'); bp = c.dataset.bp; });
-    $('#w-name').oninput = () => { $('#w-repname').value = slug($('#w-name').value); };
-    $('#w-cancel').onclick = core.closeModal;
+    let bp = st.blueprint;
+    $('#w-repo').value = st.repoMode;
+    // blank canvas = blank project: no presets unless ticked; the example goals go too
+    let presetsTouched = st.presets != null;
+    $('#w-presets').checked = st.presets != null ? st.presets : bp !== 'blank';
+    const presetHint = () => { $('#w-presets-hint').textContent = $('#w-presets').checked ? 'Everything can be edited or removed afterwards in the Project tab.' : 'The project starts empty: the architecture shows its chapters with hints how to fill them. Add goals, KPIs, stakeholders and decisions in the Project tab or with the project agent.'; };
+    presetHint();
+    $('#w-presets').onchange = () => { presetsTouched = true; presetHint(); };
+    const collect = () => Object.assign({}, st, { name: $('#w-name').value.trim(), customer: $('#w-cust').value.trim(), description: $('#w-desc').value.trim(), blueprint: bp, goals: $('#w-goals').value.split('\n').map(v => v.trim()).filter(Boolean), repoMode: $('#w-repo').value, repoName: $('#w-repname').value.trim(), presets: presetsTouched ? $('#w-presets').checked : null });
+    const exampleGoals = WIZ_DEFAULT.goals.join('\n');
+    $$('#w-bps .order-card').forEach(c => c.onclick = () => {
+      $$('#w-bps .order-card').forEach(v => v.classList.remove('on')); c.classList.add('on'); bp = c.dataset.bp;
+      if (!presetsTouched) { $('#w-presets').checked = bp !== 'blank'; presetHint(); }
+      if (bp === 'blank' && $('#w-goals').value.trim() === exampleGoals) $('#w-goals').value = '';
+    });
+    $('#w-name').oninput = () => { $('#w-repname').value = slug($('#w-name').value); similar(); };
+    $('#w-desc').oninput = similar;
+    const agent = () => window.SB.projectAgent.openWizard(collect());
+    $('#w-agent').onclick = agent;
+    if ($('#w-agent2')) $('#w-agent2').onclick = agent;
+    $('#w-cancel').onclick = () => { if (window.SB.projectAgent) window.SB.projectAgent.forgetWizard(); core.closeModal(); };
+    // existing projects that sound alike, so nobody starts the same project twice
+    let simTimer = null;
+    function similar() {
+      clearTimeout(simTimer);
+      simTimer = setTimeout(async () => {
+        const box = $('#w-similar'); if (!box || !window.SB.projectSearch) return;
+        const res = (await window.SB.projectSearch.search($('#w-name').value + ' ' + $('#w-desc').value, 'any')).filter(r => r.score >= 6).slice(0, 3);
+        if (!$('#w-similar')) return;
+        box.innerHTML = res.length ? `<span class="muted">Similar existing projects:</span> ${res.map(r => `<button class="linkbtn" data-sim="${esc(r.doc.id)}" title="Open in a new tab">${esc(r.doc.name)}</button><span class="muted"> · ${esc(r.doc.customer)}</span>`).join(' &nbsp; ')}` : '';
+        box.querySelectorAll('[data-sim]').forEach(b => b.onclick = async () => { core.closeModal(); await openFromLibrary(b.dataset.sim); });
+      }, 350);
+    }
+    similar();
     $('#w-create').onclick = async () => {
-      const p = newProject({ name: $('#w-name').value.trim(), customer: $('#w-cust').value.trim(), description: $('#w-desc').value.trim(), blueprint: bp, goals: $('#w-goals').value.split('\n').map(x => x.trim()).filter(Boolean) });
-      p.repo.mode = $('#w-repo').value; p.repo.name = slug($('#w-repname').value || p.name);
+      const v = collect();
+      const presets = $('#w-presets').checked;
+      const p = newProject({ name: v.name, customer: v.customer, description: v.description, blueprint: bp, goals: v.goals, presets });
+      p.repo.mode = v.repoMode; p.repo.name = slug(v.repoName || p.name);
+      if (v.extras && window.SB.projectAgent) window.SB.projectAgent.upsertExtras(p, v.extras);
+      if (window.SB.projectAgent) window.SB.projectAgent.forgetWizard();
       const fill = () => {
         S.project = p;
         core.loadScenario(bp);
@@ -265,20 +334,21 @@ The environment can be rebuilt from code in under an hour</textarea></div>
     const kStatus = s => `<span class="status ${s}">${s === 'pass' ? 'met' : s === 'fail' ? 'missed' : 'open'}</span>`;
     el.innerHTML = (p.transient ? `<div class="tpl-banner"><b>Template</b> Changes stay in this tab and are not saved. Save it as a project to keep your work.<button class="primary" id="pt-saveas">Save as project…</button></div>` : '') + `<div class="p-title">${esc(p.name)}</div><div class="p-sub">${esc(p.customer)} · updated ${esc(p.updatedAt.slice(0, 16).replace('T', ' '))}</div>
       <div class="muted" style="margin:8px 0;line-height:1.5">${esc(p.description)}</div>
-      <div class="row"><button id="pt-edit" class="primary">Edit project…</button><button id="pt-lib">Projects…</button><button id="pt-repo">Repository…</button><button id="pt-arch">arc42 view ↑</button></div>
+      <div class="row"><button id="pt-edit" class="primary">Edit project…</button><button id="pt-agent" title="Sharpen goals, KPIs, stakeholders and constraints in a conversation">✦ Describe with the agent…</button><button id="pt-lib">Projects…</button><button id="pt-repo">Repository…</button><button id="pt-arch">arc42 view ↑</button></div>
       <div class="section-title">KPIs <span class="spacer"></span><button class="linkbtn" id="pt-kpi">edit</button></div>
-      <table class="t"><tr><th>KPI</th><th>Target</th><th>Actual</th><th></th></tr>${p.kpis.map(k => `<tr><td>${esc(k.name)}</td><td>${esc(k.target)} ${esc(k.unit || '')}</td><td>${k.actual == null ? '–' : esc(k.actual)}</td><td>${kStatus(k.status || evalKpi(k))}</td></tr>`).join('')}</table>
-      <div class="section-title">Goals</div><ul style="margin:0;padding-left:18px;line-height:1.6">${p.goals.map(g => `<li>${esc(g)}</li>`).join('')}</ul>
+      ${p.kpis.length ? `<table class="t"><tr><th>KPI</th><th>Target</th><th>Actual</th><th></th></tr>${p.kpis.map(k => `<tr><td>${esc(k.name)}</td><td>${esc(k.target)} ${esc(k.unit || '')}</td><td>${k.actual == null ? '–' : esc(k.actual)}</td><td>${kStatus(k.status || evalKpi(k))}</td></tr>`).join('')}</table>` : '<div class="muted">No KPIs yet.</div>'}
+      <div class="section-title">Goals</div>${p.goals.length ? `<ul style="margin:0;padding-left:18px;line-height:1.6">${p.goals.map(g => `<li>${esc(g)}</li>`).join('')}</ul>` : '<div class="muted">No goals yet.</div>'}
       <div class="section-title">Decisions (${p.adrs.length}) <span class="spacer"></span><button class="linkbtn" id="pt-adr">edit</button></div>
-      ${p.adrs.map(a => `<div style="margin-bottom:5px"><b>${esc(a.id)}</b> ${esc(a.title)} <span class="status open">${esc(a.status)}</span></div>`).join('')}
+      ${p.adrs.map(a => `<div style="margin-bottom:5px"><b>${esc(a.id)}</b> ${esc(a.title)} <span class="status open">${esc(a.status)}</span></div>`).join('') || '<div class="muted">No decisions yet.</div>'}
       <div class="section-title">Stakeholders (${p.stakeholders.length}) <span class="spacer"></span><button class="linkbtn" id="pt-sh">edit</button></div>
-      <div class="chips">${p.stakeholders.map(s => `<span class="pill">${esc(s.name)}</span>`).join('')}</div>
+      ${p.stakeholders.length ? `<div class="chips">${p.stakeholders.map(s => `<span class="pill">${esc(s.name)}</span>`).join('')}</div>` : '<div class="muted">No stakeholders yet.</div>'}
       <div class="section-title">Repository</div>
       <div class="muted" style="line-height:1.6">${p.repo.mode === 'none' ? 'Not connected yet.' : `Mode: ${esc(p.repo.mode)}<br>${p.repo.localPath ? 'Local: ' + esc(p.repo.localPath) + '<br>' : ''}${p.repo.url ? 'Online: ' + esc(p.repo.url) + '<br>' : ''}Last sync: ${esc(p.repo.lastSync ? p.repo.lastSync.slice(0, 16).replace('T', ' ') : 'never')}`}</div>
       <div class="section-title">Simulation log</div>
       ${p.simulations.length ? p.simulations.slice(0, 8).map(r => `<div style="margin-bottom:4px"><span class="status ${r.passed ? 'pass' : 'fail'}">${r.passed ? 'pass' : 'fail'}</span> ${esc(r.type)} <span class="muted">${esc(r.at.slice(5, 16).replace('T', ' '))}</span></div>`).join('') : '<div class="muted">No simulations yet.</div>'}`;
     if ($('#pt-saveas')) $('#pt-saveas').onclick = () => window.SB.tabs.saveAsProject();
     $('#pt-edit').onclick = () => editor('general');
+    $('#pt-agent').onclick = () => window.SB.projectAgent.openProject();
     $('#pt-kpi').onclick = () => editor('kpis');
     $('#pt-adr').onclick = () => editor('adrs');
     $('#pt-sh').onclick = () => editor('stakeholders');

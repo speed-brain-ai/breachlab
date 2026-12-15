@@ -302,9 +302,10 @@
     host.innerHTML = tabs.map(t => {
       const on = t.uid === active, d = isDirty(t), tpl = t.kind === 'template';
       const title = on && S.project ? S.project.name : t.title;
-      const tip = tpl ? `Template: ${title}\nChanges stay in this tab until you save it as a project.` : `Project: ${title}\nSaved automatically.`;
+      const T = (x, v) => (SB.i18n ? SB.i18n.t(x, v) : x);
+      const tip = tpl ? T('Template: {x}\nChanges stay in this tab until you save it as a project.', { x: T(title) }) : T('Project: {x}\nSaved automatically.', { x: title });
       return `<div class="dtab ${tpl ? 'tpl' : 'proj'}${on ? ' on' : ''}${d ? ' dirty' : ''}" role="tab" aria-selected="${on}" data-tab="${t.uid}" title="${esc(tip)}">`
-        + `<span class="dtab-ico">${tpl ? ICON_TPL : ICON_PROJ}</span><span class="dtab-name">${esc(title)}</span>${tpl ? '<span class="dtab-tag">Template</span>' : ''}`
+        + `<span class="dtab-ico">${tpl ? ICON_TPL : ICON_PROJ}</span><span class="dtab-name">${esc(tpl ? T(title) : title)}</span>${tpl ? '<span class="dtab-tag">Template</span>' : ''}`
         + `<button class="dtab-x" data-tab-close="${t.uid}" title="${d ? 'Unsaved changes · close (Ctrl+W)' : 'Close (Ctrl+W)'}"><span class="x">×</span><span class="dot">●</span></button></div>`;
     }).join('');
     const on = host.querySelector('.dtab.on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -314,7 +315,7 @@
     const groups = {};
     SC().forEach(sc => { const g = sc.group || 'Blueprints'; (groups[g] = groups[g] || []).push(sc); });
     const open = new Set(tabs.filter(t => t.kind === 'template').map(t => t.templateId));
-    const short = s => s.length > 100 ? s.slice(0, 98).replace(/\s+\S*$/, '') + '…' : s;
+    const short = s => { s = SB.i18n ? SB.i18n.t(s) : s; return s.length > 100 ? s.slice(0, 98).replace(/\s+\S*$/, '') + '…' : s; };
     let h = withProjects ? `<button data-act="new">New project…<small>your own project, saved automatically</small></button><button data-act="projects">Open project…<small>from the project library</small></button><hr>` : '';
     h += `<div class="menu-note">Templates open in a new tab. Your projects stay untouched.</div>`;
     ['Start', 'Blueprints', 'Challenges'].concat(Object.keys(groups).filter(g => !['Start', 'Blueprints', 'Challenges'].includes(g))).forEach(g => {

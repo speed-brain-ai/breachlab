@@ -7,6 +7,7 @@
 'use strict';
 
 (function () {
+  const L = (x, v) => (window.SB && window.SB.i18n ? window.SB.i18n.t(x, v) : x);
   const core = window.SB.core;
   const { S, C, $, $$, esc, toast } = core;
   const bus = window.SB.bus;
@@ -129,34 +130,81 @@ Allowed actions:
 {"op":"project","description":"text","goals":["…"],"constraints":["…"],"stakeholders":[{"name":"","role":"","power":1-5,"interest":1-5,"expectations":""}],"adrs":[{"title":"","status":"proposed|accepted","context":"","decision":"","consequences":""}]}
 {"op":"notes","id":"node id","text":"markdown"}
 {"op":"lines","show":["kinds"],"hide":["kinds"]}
-{"op":"open","what":"handbook|settings|projects|search|bicep|simulate|azcheck|templates"}`;
+{"op":"open","what":"handbook|settings|projects|search|bicep|simulate|azcheck|templates|project-agent"}`;
 
   // ------------------------------------------------------------------ chat state and UI
-  const chat = []; // { role: 'user'|'assistant', content, sources?, actions?, suggestions?, state? }
+  // chat: { role, content, spec ('reception'|'guide'|'project'|'consultant'|'judge'), sources?, actions?, suggestions?, state?, html?, card?, handoff?, local? }
+  const chat = [];
   let busy = false;
+  // AI desk: who answers now, whether the user chose the specialist himself, and what the reception last asked about
+  const desk = { spec: null, lock: false, domain: 'application', sig: '' };
   const autoApply = () => localStorage.getItem('sbsim.agentAuto') === '1';
+  const online = async () => { try { return !!(window.host.isElectron && (await window.host.getSettings()).hasKey); } catch (e) { return false; } };
   function open(force) {
     const p = $('#agentPanel');
     const show = force != null ? force : p.classList.contains('hidden');
     p.classList.toggle('hidden', !show);
     $('#agentBtn').classList.toggle('on', show);
-    if (show) { draw(); setTimeout(() => $('#agentInput').focus(), 50); }
+    if (show) { greet(); draw(); setTimeout(() => $('#agentInput').focus(), 50); }
+  }
+  // the reception asks what fits the place the user is at, once per place
+  // replaceOnly: a new selection only refreshes an unanswered greeting, it never adds a message
+  async function greet(force, replaceOnly) {
+    const D = window.SB.desk; if (!D) return;
+    const c = D.context(), sg = D.sig(c);
+    if (!force && sg === desk.sig && chat.length) return;
+    const last = chat[chat.length - 1];
+    const fresh = last && last.spec === 'reception' && last.local && !last.handoff;
+    if (replaceOnly && !fresh) return;
+    desk.sig = sg;
+    const g = D.greeting(c, await online());
+    const m = { role: 'assistant', spec: 'reception', local: true, content: g.text, suggestions: g.sugg };
+    if (fresh) chat[chat.length - 1] = m; else chat.push(m);
+    draw();
+  }
+  // open the desk with a given specialist (menu "AI consultant", context buttons)
+  function openDesk(spec) {
+    if (spec && window.SB.desk.SPECS[spec]) { desk.spec = spec; desk.lock = false; }
+    open(true);
+    if (spec === 'consultant') {
+      const A = window.SB.advisor;
+      chat.push({ role: 'assistant', spec: 'consultant', local: true, content: L('Which area should I look at? I know your project, its KPIs and the map.'), suggestions: Object.keys(A.QUICK).map(d => ({ text: L(A.QUICK[d][0]), spec: 'consultant', domain: d })) });
+      draw();
+    }
   }
   const STARTERS = ['Build a use case with me, step by step', 'How do I create a use case?', 'Explain the selected component', 'What does Simulate check, and what not?', 'Write the arc42 goals and decisions from the map', 'Start a new solution from scratch'];
+  const specName = k => k === 'reception' ? 'Reception' : ((window.SB.desk && window.SB.desk.SPECS[k]) || { name: k }).name;
+  const suggHtml = list => `<div class="ag-sugg">${list.map(x => typeof x === 'string' ? `<button data-sugg="${esc(x)}">${esc(x)}</button>` : `<button data-sugg="${esc(x.text)}" ${x.spec ? `data-spec="${x.spec}"` : ''} ${x.domain ? `data-domain="${x.domain}"` : ''} title="${x.spec ? esc(specName(x.spec)) : ''}">${esc(x.text)}</button>`).join('')}</div>`;
+  function handoffHtml(m) {
+    const h = m.handoff, D = window.SB.desk;
+    const others = Object.keys(D.SPECS).filter(k => k !== h.to);
+    return `<div class="ag-handoff"><span class="ag-hand-to">→ <b>${esc(D.SPECS[h.to].name)}</b>${h.to === 'consultant' && h.domain ? ' · ' + esc(D.DOMAINS[h.domain]) : ''}</span><span class="muted">${esc(D.SPECS[h.to].desc)}</span>
+      ${m.last ? `<span class="ag-hand-alt">Not right? ${others.map(k => `<button class="linkbtn" data-respec="${k}">${esc(D.SPECS[k].name)}</button>`).join(' ')}</span>` : ''}</div>`;
+  }
+  function msgHtml(m, i) {
+    if (m.role === 'user') return `<div class="ag-msg user">${esc(m.content)}</div>`;
+    if (m.handoff) return handoffHtml(Object.assign({}, m, { last: i === lastHandoff() }));
+    const last = i === chat.length - 1;
+    const badge = m.spec ? `<div class="ag-spec ag-spec-${m.spec}">${esc(specName(m.spec))}</div>` : '';
+    return `<div class="ag-msg bot ${m.spec === 'reception' ? 'ag-reception' : ''}">${badge}${m.html != null ? m.html : window.SB.notes.render(m.content)}
+      ${m.sources && m.sources.length ? `<div class="ag-src">${m.sources.map(s => `<button data-hb="${esc(slug(s))}" title="Open in the handbook">📖 ${esc(s)}</button>`).join('')}</div>` : ''}
+      ${m.card ? `<div class="ag-card"><div><b>Project draft</b> · ${m.card.changed.length ? esc(m.card.changed.join(', ')) + ' changed' : 'no changes yet'}${m.card.complete ? ` · ${m.card.complete} % complete` : ''}</div><button class="primary" data-review="1">Review and apply…</button></div>` : ''}
+      ${m.actions && m.actions.length ? planHtml(m, i) : ''}
+      ${m.suggestions && m.suggestions.length && last && !busy ? suggHtml(m.suggestions) : ''}</div>`;
+  }
+  const lastHandoff = () => { for (let i = chat.length - 1; i >= 0; i--) if (chat[i].handoff) return i; return -1; };
   function draw() {
     const box = $('#agentLog');
+    const sel = $('#deskSpec'); if (sel) sel.value = desk.lock ? desk.spec : '';
     if (!chat.length) {
       box.innerHTML = `<div class="ag-intro"><b>Hi, I'm the BreachLab agent.</b><br>Ask me how something works in the app, let me explain your architecture, or work out a use case together and I'll build it on the map step by step.</div>
-        <div class="ag-sugg">${STARTERS.map(s => `<button data-sugg="${esc(s)}">${esc(s)}</button>`).join('')}</div>`;
+        <div class="ag-sugg">${STARTERS.map(s => `<button data-sugg="${esc(L(s))}">${esc(L(s))}</button>`).join('')}</div>`;
     } else {
-      box.innerHTML = chat.map((m, i) => m.role === 'user'
-        ? `<div class="ag-msg user">${esc(m.content)}</div>`
-        : `<div class="ag-msg bot">${window.SB.notes.render(m.content)}
-            ${m.sources && m.sources.length ? `<div class="ag-src">${m.sources.map(s => `<button data-hb="${esc(slug(s))}" title="Open in the handbook">📖 ${esc(s)}</button>`).join('')}</div>` : ''}
-            ${m.actions && m.actions.length ? planHtml(m, i) : ''}
-            ${m.suggestions && m.suggestions.length && i === chat.length - 1 ? `<div class="ag-sugg">${m.suggestions.map(s => `<button data-sugg="${esc(s)}">${esc(s)}</button>`).join('')}</div>` : ''}</div>`).join('') + (busy ? '<div class="ag-msg bot ag-typing"><span></span><span></span><span></span></div>' : '');
+      box.innerHTML = chat.map(msgHtml).join('') + (busy ? '<div class="ag-msg bot ag-typing"><span></span><span></span><span></span></div>' : '');
     }
-    box.querySelectorAll('[data-sugg]').forEach(b => b.onclick = () => send(b.dataset.sugg));
+    box.querySelectorAll('[data-sugg]').forEach(b => b.onclick = () => send(b.dataset.sugg, b.dataset.spec || null, b.dataset.domain || null));
+    box.querySelectorAll('[data-respec]').forEach(b => b.onclick = () => respec(b.dataset.respec));
+    box.querySelectorAll('[data-review]').forEach(b => b.onclick = () => window.SB.projectAgent.openProject());
     box.querySelectorAll('[data-hb]').forEach(b => b.onclick = () => handbook(b.dataset.hb));
     box.querySelectorAll('[data-apply]').forEach(b => b.onclick = () => apply(Number(b.dataset.apply)));
     box.querySelectorAll('[data-skip]').forEach(b => b.onclick = () => { chat[Number(b.dataset.skip)].state = 'skipped'; draw(); });
@@ -182,6 +230,7 @@ Allowed actions:
       case 'notes': return `Write notes for ${n(a.id)}`;
       case 'lines': return 'Change visible line types';
       case 'open': return `Open ${a.what}`;
+      case 'fix': return `Fix finding ${a.finding}`;
       default: return a.op;
     }
   }
@@ -192,33 +241,99 @@ Allowed actions:
   }
 
   // ------------------------------------------------------------------ talking to the model
-  async function send(text) {
+  // every message goes through the reception: it picks the specialist, unless the user chose one
+  async function send(text, spec, domain) {
     text = String(text || '').trim();
     if (!text || busy) return;
-    open(true);
+    if ($('#agentPanel').classList.contains('hidden')) { const p = $('#agentPanel'); p.classList.remove('hidden'); $('#agentBtn').classList.add('on'); }
+    const D = window.SB.desk;
+    busy = true;
     chat.push({ role: 'user', content: text });
-    busy = true; draw();
-    let msg;
-    try {
-      const r = await retrieve(text + ' ' + (chat.length > 2 ? chat[chat.length - 2].content.slice(0, 200) : ''), 4);
-      const s = await window.host.getSettings().catch(() => ({}));
-      if (!window.host.isElectron || !s.hasKey) msg = offlineAnswer(text, r);
-      else msg = await askModel(text, r);
-    } catch (e) {
-      msg = { role: 'assistant', content: `Sorry, that did not work: ${e.message}` };
+    draw();
+    const on = await online();
+    // "organize the view" is a task, not a question: the app guide sorts the map (with the agent's stages when AI is on)
+    if ((!spec || spec === 'guide') && /\b(organi[sz]e|untangle|spaghetti|tidy up|clean up the (map|view|layout)|sort the (map|view|connections|components)|aufr\u00e4umen|r\u00e4um\w* auf|ordnen|ordne|sortier\w*|entwirr\w*)\b/i.test(text) && window.SB.organize) {
+      if (desk.spec !== 'guide') chat.push({ role: 'assistant', spec: 'reception', handoff: { to: 'guide' } });
+      desk.spec = 'guide'; chat[chat.length - (chat[chat.length - 1].handoff ? 2 : 1)].spec = 'guide';
+      draw();
+      let msg;
+      try {
+        const r = await window.SB.organize.run({});
+        msg = r ? { role: 'assistant', spec: 'guide', content: L('I sorted the map into a logical flow ({by}): crossings {c0} → {c1}, connections over other components {o0} → {o1}. Ctrl+Z restores the previous layout.', { by: L(r.by === 'agent' ? 'stages chosen by the agent' : 'local rules'), c0: r.before.crossings, c1: r.after.crossings, o0: r.before.overComponents, o1: r.after.overComponents }) + (r.flow ? '\n\n' + r.flow : '') }
+          : { role: 'assistant', spec: 'guide', content: L('Open the logical map in the Topology view, then ask me again.') };
+      } catch (e) { msg = { role: 'assistant', spec: 'guide', content: L('Sorry, that did not work: {msg}', { msg: e.message }) }; }
+      busy = false; chat.push(msg); draw();
+      return;
     }
+    let to = spec, dom = domain;
+    if (!to) {
+      if (desk.lock && desk.spec) to = desk.spec;
+      else { const r = await D.route(text, desk.spec, on); to = r.spec; dom = dom || r.domain; }
+    }
+    if (to === 'consultant') desk.domain = dom || D.domainOf(text) || desk.domain;
+    if (to !== desk.spec || to === 'consultant' && dom) chat.push({ role: 'assistant', spec: 'reception', handoff: { to, domain: to === 'consultant' ? desk.domain : null } });
+    desk.spec = to;
+    chat[chat.length - (chat[chat.length - 1].handoff ? 2 : 1)].spec = to;   // the user message belongs to that specialist
+    draw();
+    let msg;
+    try { msg = await SPECIALISTS[to](text, on); }
+    catch (e) { msg = { role: 'assistant', content: L('Sorry, that did not work: {msg}', { msg: e.message }) }; }
     busy = false;
-    chat.push(msg); draw();
-    if (msg.actions && msg.actions.length && autoApply()) apply(chat.length - 1);
+    if (msg) { msg.spec = msg.spec || to; chat.push(msg); }
+    draw();
+    if (msg && msg.actions && msg.actions.length && autoApply()) apply(chat.indexOf(msg));
+  }
+  // "Not right?": the last question goes to another specialist
+  function respec(to) {
+    const i = lastHandoff(); if (i < 0) return;
+    const q = chat.slice(0, i).reverse().find(m => m.role === 'user');
+    chat.splice(i);
+    desk.spec = null;
+    if (q) send(q.content, to);
+  }
+  const SPECIALISTS = {
+    async guide(text, on) {
+      const prev = chat.filter(m => m.spec === 'guide' && m.role === 'assistant').slice(-1)[0];
+      const r = await retrieve(text + ' ' + (prev ? prev.content.slice(0, 200) : ''), 4);
+      return on ? askModel(text, r) : offlineAnswer(text, r);
+    },
+    async project(text) {
+      const r = await window.SB.projectAgent.ask(text);
+      return { role: 'assistant', content: r.reply, suggestions: r.suggestions || [], card: r.error ? null : { changed: r.changed, complete: r.complete } };
+    },
+    async consultant(text) {
+      const A = window.SB.advisor;
+      const r = await A.consult(text, desk.domain);
+      const recs = (r.recommendations || []).map(x => `- **${x.title}**: ${x.why || ''}${x.tradeoffs ? ` *Trade-off: ${x.tradeoffs}*` : ''}`).join('\n');
+      const acts = (r.actions || []).filter(a => a && typeof a.op === 'string').slice(0, 30);
+      return { role: 'assistant', content: `${r.answer || ''}${recs ? '\n\n**Recommendations**\n' + recs : ''}`, actions: acts,
+        suggestions: (A.QUICK[r.domain] || []).filter(q => q !== text).slice(0, 2).map(q => ({ text: q, spec: 'consultant', domain: r.domain })) };
+    },
+    async judge(text, on) {
+      if (!S.model.nodes.length) return { role: 'assistant', content: L('The map is empty, so there is nothing to judge yet. Build the architecture first, then ask me again.') };
+      if (on) { await core.aiValidate(); return null; }   // the judge's verdict is written into this chat by the validation
+      await core.simulate();
+      const f = S.findings || [];
+      const top = f.filter(x => x.severity === 'critical' || x.severity === 'high').slice(0, 5);
+      return { role: 'assistant', content: L('The rule engine simulated the map: **score {score}/100**, {n} findings', { score: f.score != null ? f.score : '–', n: f.length }) + (top.length ? ':\n' + top.map(x => `- **${L(x.severity)}**: ${x.title}`).join('\n') : '.') + '\n\n' + L('With an AI provider (Settings → AI) the AI judge validates the map in addition.'),
+        suggestions: top.length ? [{ text: 'Explain the critical findings and how to fix them', spec: 'consultant', domain: 'network' }] : [] };
+    }
+  };
+  // the AI validation writes its progress and verdict into the desk
+  function post(html, spec) {
+    const m = { role: 'assistant', spec: spec || 'judge', html, content: '' };
+    chat.push(m); draw();
+    return { update: h => { m.html = h; draw(); }, el: m };
   }
   function offlineAnswer(text, r) {
     const secs = [...new Set(r.hits.map(h => h.section))].slice(0, 2).map(id => HB.sections.find(s => s.id === id));
     const body = secs.length ? secs.map(s => `### ${s.title}\n${s.body.split('\n').slice(0, 14).join('\n')}`).join('\n\n') : 'I found nothing in the handbook for that.';
-    return { role: 'assistant', content: `From the handbook:\n\n${body}\n\n*Add an API key in Settings → AI to chat with me, let me explain your architecture and build use cases on the map.*`, sources: secs.map(s => s.title) };
+    return { role: 'assistant', content: `${L('From the handbook:')}\n\n${body}\n\n*${L('Add an API key in Settings → AI to chat with me, let me explain your architecture and build use cases on the map.')}*`, sources: secs.map(s => s.title) };
   }
   async function askModel(text, r) {
     const ctx = `HANDBOOK EXCERPTS:\n${r.hits.map(h => `[${h.title}]\n${h.text}`).join('\n\n') || '(none)'}\n\nARCHITECTURE JSON:\n${JSON.stringify(architectureJson())}\n\nPROJECT:\n${JSON.stringify(projectSummary())}\n\nUI STATE:\n${JSON.stringify(uiState())}\n\nUSER MESSAGE:\n${text}`;
-    const history = chat.slice(0, -1).slice(-10).map(m => ({ role: m.role, content: m.role === 'assistant' ? m.content + (m.actions && m.actions.length ? `\n[proposed ${m.actions.length} actions, ${m.state || 'pending'}]` : '') : m.content }));
+    const own = chat.filter(m => m.spec === 'guide' && !m.local && !m.handoff && m.content);
+    const history = own.slice(0, -1).slice(-10).map(m => ({ role: m.role, content: m.role === 'assistant' ? m.content + (m.actions && m.actions.length ? `\n[proposed ${m.actions.length} actions, ${m.state || 'pending'}]` : '') : m.content }));
     const raw = H().llmChat ? await H().llmChat(SYSTEM, history.concat([{ role: 'user', content: ctx }]), 6000) : await window.host.llm(SYSTEM, ctx, 6000);
     let j;
     try { j = parseJson(raw); } catch (e) { return { role: 'assistant', content: String(raw || '').slice(0, 4000), sources: r.hits.map(h => h.title).slice(0, 2) }; }
@@ -247,6 +362,7 @@ Allowed actions:
   }
   const MAP_OPS = ['add', 'connect', 'disconnect', 'set', 'remove', 'addZone'];
   async function runAction(a) {
+    if (a.op === 'fix') { if (S.level !== 'logical' && window.SB.levels) await window.SB.levels.go('logical', { keepView: true }); return core.applyFix(a.finding, true); }
     if (S.level !== 'logical' && ['add', 'addCustom', 'connect', 'disconnect', 'set', 'remove', 'addZone', 'focus', 'usecase', 'playUsecase'].includes(a.op) && window.SB.levels) await window.SB.levels.go('logical', { keepView: true });
     if (MAP_OPS.includes(a.op)) {
       if (a.op === 'connect' && a.kind && !C.EDGE_KINDS.includes(a.kind)) { const t = (S.model.edgeTypes || []).find(x => x.name === a.kind || x.id === a.kind); if (t) a = Object.assign({}, a, { kind: t.id }); }
@@ -296,26 +412,27 @@ Allowed actions:
       }
       case 'notes': { const n = core.nodeById(a.id); if (!n || !a.text) return; core.commit(); n.notes = n.notes && n.notes.trim() ? n.notes.trim() + '\n\n' + String(a.text) : String(a.text); n.notesAt = new Date().toISOString(); core.afterModelChange(); core.flashNode(n.id); return; }
       case 'lines': (a.hide || []).forEach(k => window.SB.lines.setHidden(k, true)); (a.show || []).forEach(k => window.SB.lines.setHidden(k, false)); return;
-      case 'open': { const what = { handbook: () => handbook(), settings: 'settings', projects: 'projects', search: 'search', bicep: 'bicep', simulate: 'simulate', azcheck: 'azcheck', templates: 'templates' }[a.what]; if (typeof what === 'function') what(); else if (what) core.runAct(what); return; }
+      case 'open': { const what = { handbook: () => handbook(), settings: 'settings', projects: 'projects', search: 'search', bicep: 'bicep', simulate: 'simulate', azcheck: 'azcheck', templates: 'templates', 'project-agent': 'project-agent' }[a.what]; if (typeof what === 'function') what(); else if (what) core.runAct(what); return; }
       default: return;
     }
   }
 
   // ------------------------------------------------------------------ wiring
   const btn = document.createElement('button');
-  btn.id = 'agentBtn'; btn.className = 'agentbtn'; btn.title = 'Agent: chat, handbook and co-design (Ctrl+J)';
-  btn.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v10H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg><span>Agent</span>';
+  btn.id = 'agentBtn'; btn.className = 'agentbtn'; btn.title = 'AI desk: one place for every question. It sees where you are and hands you to the right specialist (Ctrl+J)';
+  btn.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v10H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg><span>Ask AI</span>';
   $('#searchBtn').parentNode.insertBefore(btn, $('#searchBtn'));
   btn.onclick = () => open();
   const panel = document.createElement('div');
   panel.id = 'agentPanel'; panel.className = 'agent-panel hidden';
-  panel.innerHTML = `<div class="ag-head"><b>Agent</b><span class="spacer"></span><label class="check" title="Apply proposed changes without asking"><input id="agentAuto" type="checkbox"> Auto-apply</label><button id="agentHb" title="Handbook (F1)">📖</button><button id="agentClear" title="New conversation">⟲</button><button id="agentClose" class="icon" title="Close">✕</button></div>
+  panel.innerHTML = `<div class="ag-head"><b>AI desk</b><select id="deskSpec" title="Who answers: the reception picks the specialist, or you choose one"><option value="">Reception (automatic)</option><option value="guide">App guide</option><option value="project">Project agent</option><option value="consultant">Architecture consultant</option><option value="judge">Simulation judge</option></select><span class="spacer"></span><label class="check" title="Apply proposed changes without asking"><input id="agentAuto" type="checkbox"> Auto-apply</label><button id="agentHb" title="Handbook (F1)">📖</button><button id="agentClear" title="New conversation">⟲</button><button id="agentClose" class="icon" title="Close">✕</button></div>
     <div id="agentLog" class="ag-log"></div>
     <div class="ag-input"><textarea id="agentInput" rows="2" placeholder="Ask, explain or build… (Enter = send, Shift+Enter = new line)"></textarea><button id="agentSend" class="primary">Send</button></div>`;
   $('#stage').appendChild(panel);
   $('#agentClose').onclick = () => open(false);
   $('#agentHb').onclick = () => handbook();
-  $('#agentClear').onclick = () => { chat.length = 0; draw(); };
+  $('#agentClear').onclick = () => { chat.length = 0; desk.spec = null; desk.lock = false; desk.sig = ''; greet(true); };
+  $('#deskSpec').onchange = ev => { const v = ev.target.value; desk.lock = !!v; desk.spec = v || null; if (v) chat.push({ role: 'assistant', spec: 'reception', handoff: { to: v, domain: v === 'consultant' ? desk.domain : null } }); draw(); };
   $('#agentAuto').onchange = ev => localStorage.setItem('sbsim.agentAuto', ev.target.checked ? '1' : '0');
   $('#agentSend').onclick = () => { const t = $('#agentInput').value; $('#agentInput').value = ''; send(t); };
   $('#agentInput').addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); $('#agentSend').click(); } ev.stopPropagation(); });
@@ -327,7 +444,9 @@ Allowed actions:
   // explain a component from its context menu or anywhere else
   function explain(nodeId) { const n = core.nodeById(nodeId); if (!n) return; send(`Explain "${n.label}" (${core.compOf(n).label}) in my architecture: what does it do here, why is it needed and what would happen without it?`); }
   // handbook sections in the global search
-  bus.on('model:loaded', () => { if (!$('#agentPanel').classList.contains('hidden')) draw(); });
+  bus.on('model:loaded', () => { desk.spec = desk.lock ? desk.spec : null; desk.sig = ''; if (!$('#agentPanel').classList.contains('hidden')) { greet(); draw(); } });
+  // a new place (level, selection, simulation) gets a new question when the desk is open
+  ['level', 'selection', 'drill'].forEach(ev => bus.on(ev, () => { if (!$('#agentPanel').classList.contains('hidden') && !busy) setTimeout(() => greet(false, ev === 'selection'), 50); }));
 
-  window.SB.agent = { open, send, handbook, retrieve, explain, HB, runAction, chat, SYSTEM, isBusy: () => busy || chat.some(m => m.state === 'running') };
+  window.SB.agent = { open, openDesk, send, post, greet, handbook, retrieve, explain, HB, runAction, chat, desk, SYSTEM, isBusy: () => busy || chat.some(m => m.state === 'running') };
 })();

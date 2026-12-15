@@ -54,32 +54,85 @@ const getKey = () => dec(readSettings().keyEnc);
 const getGithubToken = () => dec(readSettings().githubTokenEnc);
 const send = (ch, data) => { if (win && !win.isDestroyed()) win.webContents.send(ch, data); };
 
+// ---------- splash window ----------
+// Shown while the main window loads; closed when the UI reports that the start-up is done.
+let splash = null, splashAt = 0;
+const lightTheme = () => ['light', 'glass'].includes(readSettings().theme);
+function createSplash() {
+  if (process.env.BREACHLAB_NO_SPLASH === '1') return;
+  const de = readSettings().lang === 'de';
+  const iconPath = path.join(__dirname, 'build', 'icon.png');
+  splash = new BrowserWindow({
+    width: 580, height: 350, frame: false, transparent: true, resizable: false, maximizable: false, fullscreenable: false,
+    show: false, center: true, backgroundColor: '#00000000', title: RELEASE.productName,
+    icon: fs.existsSync(iconPath) ? nativeImage.createFromPath(iconPath) : undefined,
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true }
+  });
+  const search = new URLSearchParams({
+    name: RELEASE.productName, version: RELEASE.version, theme: lightTheme() ? 'light' : 'dark',
+    tag: de ? 'Entwerfen, angreifen, absichern, bevor es echt wird.' : 'Design it, break it, fix it, before it is real.',
+    status: de ? 'Projekte und Tabs werden geladen …' : 'Loading projects and tabs…'
+  }).toString();
+  splash.loadFile(path.join(__dirname, 'src', 'splash.html'), { search });
+  splash.once('ready-to-show', () => { if (splash && !splash.isDestroyed()) { splash.show(); splashAt = Date.now(); } });
+  splash.on('closed', () => { splash = null; });
+  splashAt = Date.now();
+}
+function closeSplash() {
+  const done = () => {
+    if (win && !win.isDestroyed() && !win.isVisible()) { win.show(); win.focus(); }
+    if (splash && !splash.isDestroyed()) splash.destroy();
+    splash = null;
+  };
+  // keep the splash at least a moment, so it does not just flicker
+  setTimeout(done, Math.max(0, 1600 - (Date.now() - splashAt)));
+}
+ipcMain.handle('app:ready', () => { closeSplash(); return true; });
+ipcMain.handle('ui:reload', () => { buildMenu(); if (win && !win.isDestroyed()) win.webContents.reload(); return true; });
+
 function createWindow() {
   const iconPath = path.join(__dirname, 'build', 'icon.png');
+  createSplash();
   win = new BrowserWindow({
-    width: 1680, height: 1000, minWidth: 1200, minHeight: 720,
-    backgroundColor: '#0b0b0c',
+    width: 1680, height: 1000, minWidth: 1200, minHeight: 720, show: !splash,
+    backgroundColor: lightTheme() ? '#f3f4f6' : '#0b0b0c',
     title: RELEASE.productName,
     icon: fs.existsSync(iconPath) ? nativeImage.createFromPath(iconPath) : undefined,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
   win.loadFile(path.join(__dirname, 'src', 'index.html'));
-  win.webContents.on('did-finish-load', () => applyZoom(readSettings().uiZoom || autoZoom(), false));
+  win.webContents.on('did-finish-load', () => { applyZoom(readSettings().uiZoom || autoZoom(), false); setTimeout(closeSplash, 15000); });
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file://')) { e.preventDefault(); if (/^https:\/\//.test(url)) shell.openExternal(url); } });
   buildMenu();
 }
 
+// German labels for the native menu (the renderer translates itself, see src/i18n.js)
+const MENU_DE = {
+  File: 'Datei', 'New project…': 'Neues Projekt …', 'Projects…': 'Projekte …', 'Templates…': 'Vorlagen …', 'Import project file…': 'Projektdatei importieren …', 'Save project': 'Projekt speichern',
+  'Save project as file…': 'Projekt als Datei speichern …', 'Close tab': 'Tab schließen', 'Repository (local / GitHub)…': 'Repository (lokal / GitHub) …', Export: 'Export',
+  'PowerPoint presentation': 'PowerPoint-Präsentation', Mindmap: 'Mindmap', Infographic: 'Infografik', 'Map as PNG': 'Karte als PNG', 'Settings…': 'Einstellungen …', Quit: 'Beenden',
+  View: 'Ansicht', 'Architecture level (arc42)': 'Architekturebene (arc42)', 'Logical level (map)': 'Logische Ebene (Karte)', 'Technical level': 'Technische Ebene', Topology: 'Topologie',
+  'Layered bottom-up': 'Schichten von unten nach oben', 'Level map on/off': 'Ebenenkarte ein/aus', 'Fit to screen': 'An Bildschirm anpassen', 'Organize view': 'Ansicht ordnen', 'Select all': 'Alles auswählen', 'Zoom in (UI)': 'Vergrößern (UI)', 'Zoom out (UI)': 'Verkleinern (UI)',
+  'Actual size (UI)': 'Originalgröße (UI)', 'Search everything…': 'Alles durchsuchen …', 'Next tab': 'Nächster Tab', 'Previous tab': 'Vorheriger Tab', 'Full screen': 'Vollbild', 'Developer tools': 'Entwicklertools',
+  Simulate: 'Simulieren', 'Security simulation': 'Sicherheitssimulation', 'Chaos: human error': 'Chaos: menschlicher Fehler', 'Order: GPU training instance': 'Bestellung: GPU-Trainingsinstanz',
+  'Order: chatbot with company data': 'Bestellung: Chatbot mit Unternehmensdaten', 'Order: ML training + quality gates': 'Bestellung: ML-Training + Qualitätsschranken', 'Build-up presentation': 'Aufbau-Präsentation',
+  Deploy: 'Deploy', 'Check Azure connection…': 'Azure-Verbindung prüfen …', 'Bicep and scripts': 'Bicep und Skripte', 'Deploy (simulated)': 'Bereitstellen (simuliert)', 'Destroy (simulated)': 'Abbauen (simuliert)',
+  'Destroy + rebuild (simulated)': 'Abbauen + neu aufbauen (simuliert)', 'Run with Azure CLI…': 'Mit Azure CLI ausführen …', AI: 'KI', 'AI desk (chat)': 'KI-Anlaufstelle (Chat)', 'Project agent…': 'Projekt-Agent …',
+  'Validate and judge the simulation': 'Simulation prüfen und beurteilen', 'AI consultant': 'KI-Berater', Help: 'Hilfe', Handbook: 'Handbuch', About: 'Über'
+};
 function buildMenu() {
+  const de = readSettings().lang === 'de';
+  const L = t => (de && MENU_DE[t]) || t;
   const act = id => () => send('menu', id);
-  const item = (label, id, accel) => ({ label, click: act(id), accelerator: accel, registerAccelerator: false });
+  const item = (label, id, accel) => ({ label: L(label), click: act(id), accelerator: accel, registerAccelerator: false });
   const template = [
-    { label: 'File', submenu: [item('New project…', 'new'), item('Projects…', 'projects'), item('Templates…', 'templates', 'Ctrl+T'), item('Import project file…', 'open', 'Ctrl+O'), item('Save project', 'save', 'Ctrl+S'), item('Save project as file…', 'save-file'), { type: 'separator' }, item('Close tab', 'tab-close', 'Ctrl+W'), { type: 'separator' }, item('Repository (local / GitHub)…', 'repo'), { label: 'Export', submenu: [item('PowerPoint presentation', 'export-pptx'), item('Mindmap', 'mindmap'), item('Infographic', 'infographic'), item('Map as PNG', 'export')] }, { type: 'separator' }, item('Settings…', 'settings'), { type: 'separator' }, { role: 'quit' }] },
-    { label: 'View', submenu: [item('Architecture level (arc42)', 'level:architecture'), item('Logical level (map)', 'level:logical'), item('Technical level', 'level:technical'), { type: 'separator' }, item('Topology', 'view:topology'), item('Layered bottom-up', 'view:layered', 'L'), item('Level map on/off', 'levelmap', 'M'), item('Fit to screen', 'fit', 'F'), { type: 'separator' }, { label: 'Zoom in (UI)', accelerator: 'CmdOrCtrl+=', click: () => zoomOp('in') }, { label: 'Zoom out (UI)', accelerator: 'CmdOrCtrl+-', click: () => zoomOp('out') }, { label: 'Actual size (UI)', accelerator: 'CmdOrCtrl+0', click: () => zoomOp('reset') }, { type: 'separator' }, item('Search everything…', 'search', 'Ctrl+K'), { type: 'separator' }, item('Next tab', 'tab-next', 'Ctrl+Tab'), item('Previous tab', 'tab-prev', 'Ctrl+Shift+Tab'), { type: 'separator' }, { role: 'togglefullscreen' }, { role: 'toggleDevTools', label: 'Developer tools' }] },
-    { label: 'Simulate', submenu: [item('Security simulation', 'simulate'), item('Chaos: human error', 'chaos'), { type: 'separator' }, item('Order: GPU training instance', 'order-gpu'), item('Order: chatbot with company data', 'order-chatbot'), item('Order: ML training + quality gates', 'order-ml'), { type: 'separator' }, item('Build-up presentation', 'buildup')] },
-    { label: 'Deploy', submenu: [item('Check Azure connection…', 'azcheck'), { type: 'separator' }, item('Bicep and scripts', 'bicep'), item('Deploy (simulated)', 'deploy-sim'), item('Destroy (simulated)', 'destroy-sim'), item('Destroy + rebuild (simulated)', 'rebuild-sim'), { type: 'separator' }, item('Run with Azure CLI…', 'az-run')] },
-    { label: 'AI', submenu: [item('Validate and judge the simulation', 'aivalidate'), item('AI consultant', 'advisor')] },
-    { label: 'Help', submenu: [item('Handbook', 'handbook', 'F1'), item('Agent (chat)', 'agent', 'Ctrl+J'), { type: 'separator' }, item(`About ${RELEASE.productName}`, 'about'), ...(RELEASE.website ? [{ label: RELEASE.website.replace(/^https:\/\/(www\.)?/, '').replace(/\/$/, ''), click: () => shell.openExternal(RELEASE.website) }] : [])] }
+    { label: L('File'), submenu: [item('New project…', 'new'), item('Projects…', 'projects'), item('Templates…', 'templates', 'Ctrl+T'), item('Import project file…', 'open', 'Ctrl+O'), item('Save project', 'save', 'Ctrl+S'), item('Save project as file…', 'save-file'), { type: 'separator' }, item('Close tab', 'tab-close', 'Ctrl+W'), { type: 'separator' }, item('Repository (local / GitHub)…', 'repo'), { label: L('Export'), submenu: [item('PowerPoint presentation', 'export-pptx'), item('Mindmap', 'mindmap'), item('Infographic', 'infographic'), item('Map as PNG', 'export')] }, { type: 'separator' }, item('Settings…', 'settings'), { type: 'separator' }, { role: 'quit', label: L('Quit') }] },
+    { label: L('View'), submenu: [item('Architecture level (arc42)', 'level:architecture'), item('Logical level (map)', 'level:logical'), item('Technical level', 'level:technical'), { type: 'separator' }, item('Topology', 'view:topology'), item('Layered bottom-up', 'view:layered', 'L'), item('Level map on/off', 'levelmap', 'M'), item('Fit to screen', 'fit', 'F'), item('Organize view', 'organize', 'O'), item('Select all', 'select-all', 'Ctrl+A'), { type: 'separator' }, { label: L('Zoom in (UI)'), accelerator: 'CmdOrCtrl+=', click: () => zoomOp('in') }, { label: L('Zoom out (UI)'), accelerator: 'CmdOrCtrl+-', click: () => zoomOp('out') }, { label: L('Actual size (UI)'), accelerator: 'CmdOrCtrl+0', click: () => zoomOp('reset') }, { type: 'separator' }, item('Search everything…', 'search', 'Ctrl+K'), { type: 'separator' }, item('Next tab', 'tab-next', 'Ctrl+Tab'), item('Previous tab', 'tab-prev', 'Ctrl+Shift+Tab'), { type: 'separator' }, { role: 'togglefullscreen', label: L('Full screen') }, { role: 'toggleDevTools', label: L('Developer tools') }] },
+    { label: L('Simulate'), submenu: [item('Security simulation', 'simulate'), item('Chaos: human error', 'chaos'), { type: 'separator' }, item('Order: GPU training instance', 'order-gpu'), item('Order: chatbot with company data', 'order-chatbot'), item('Order: ML training + quality gates', 'order-ml'), { type: 'separator' }, item('Build-up presentation', 'buildup')] },
+    { label: L('Deploy'), submenu: [item('Check Azure connection…', 'azcheck'), { type: 'separator' }, item('Bicep and scripts', 'bicep'), item('Deploy (simulated)', 'deploy-sim'), item('Destroy (simulated)', 'destroy-sim'), item('Destroy + rebuild (simulated)', 'rebuild-sim'), { type: 'separator' }, item('Run with Azure CLI…', 'az-run')] },
+    { label: L('AI'), submenu: [item('AI desk (chat)', 'agent', 'Ctrl+J'), item('Project agent…', 'project-agent'), { type: 'separator' }, item('Validate and judge the simulation', 'aivalidate'), item('AI consultant', 'advisor')] },
+    { label: L('Help'), submenu: [item('Handbook', 'handbook', 'F1'), item('AI desk (chat)', 'agent', 'Ctrl+J'), { type: 'separator' }, { label: `${L('About')} ${RELEASE.productName}`, click: act('about') }, ...(RELEASE.website ? [{ label: RELEASE.website.replace(/^https:\/\/(www\.)?/, '').replace(/\/$/, ''), click: () => shell.openExternal(RELEASE.website) }] : [])] }
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
@@ -98,15 +151,26 @@ ipcMain.handle('settings:get', () => {
     hasKey: !!s.keyEnc || ((s.provider || 'anthropic') === 'azure' && s.azureAuth === 'entra'), hasApiKey: !!s.keyEnc, hasGithubToken: !!s.githubTokenEnc, githubOwner: s.githubOwner || '',
     azSubscription: s.azSubscription || '', azResourceGroup: s.azResourceGroup || 'rg-sbsim-demo', azLocation: s.azLocation || 'germanywestcentral', azStack: s.azStack || 'stack-sbsim',
     iconFolder: s.iconFolder || '',
-    notesToRepo: s.notesToRepo === true, semanticSearch: s.semanticSearch === true, uiZoom: s.uiZoom || 0
+    notesToRepo: s.notesToRepo === true, semanticSearch: s.semanticSearch === true, uiZoom: s.uiZoom || 0,
+    theme: APPEARANCE.theme.includes(s.theme) ? s.theme : 'dark', font: APPEARANCE.font.includes(s.font) ? s.font : 'plex',
+    heading: s.heading === 'sans' ? 'sans' : 'serif', lang: LANGS.includes(s.lang) ? s.lang : 'en',
+    embedModel: REPO_ID.test(s.embedModel || '') ? s.embedModel : DEFAULT_EMB_MODEL
   };
 });
+const APPEARANCE = { theme: ['dark', 'light', 'glass', 'present'], font: ['plex', 'inter', 'source', 'atkinson', 'segoe', 'system'] };
+const LANGS = ['en', 'de'];   // planned: pl, uk, zh
+const REPO_ID = /^[A-Za-z0-9][\w.-]{0,95}\/[\w.-]{1,95}$/;
 ipcMain.handle('settings:set', (_e, patch) => {
   const s = readSettings();
   const { apiKey, githubToken, ...rest } = patch || {};
   const allowed = ['provider', 'model', 'azureEndpoint', 'azureDeployment', 'azureApiVersion', 'azureAuth', 'githubOwner', 'azSubscription', 'azResourceGroup', 'azLocation', 'azStack'];
   for (const k of allowed) if (k in rest) s[k] = String(rest[k] || '');
   for (const k of ['notesToRepo', 'semanticSearch']) if (k in rest) s[k] = rest[k] === true;
+  if ('theme' in rest && APPEARANCE.theme.includes(rest.theme)) s.theme = rest.theme;
+  if ('font' in rest && APPEARANCE.font.includes(rest.font)) s.font = rest.font;
+  if ('heading' in rest) s.heading = rest.heading === 'sans' ? 'sans' : 'serif';
+  if ('lang' in rest && LANGS.includes(rest.lang)) s.lang = rest.lang;
+  if ('embedModel' in rest) { if (REPO_ID.test(String(rest.embedModel || ''))) { if (s.embedModel !== rest.embedModel) { s.embedModel = rest.embedModel; embedder = null; embedderLoading = null; } } else if (!rest.embedModel) delete s.embedModel; }
   if (typeof apiKey === 'string') { if (apiKey === '') delete s.keyEnc; else s.keyEnc = enc(apiKey); }
   if (typeof githubToken === 'string') { if (githubToken === '') delete s.githubTokenEnc; else s.githubTokenEnc = enc(githubToken); }
   writeSettings(s);
@@ -179,7 +243,9 @@ ipcMain.handle('projects:openTrash', () => { const t = path.join(projDir(), '.tr
 // ---------- semantic search (BGE-M3, local) ----------
 // Multilingual embeddings with BAAI bge-m3 (ONNX, int8, ~570 MB) via transformers.js on the CPU.
 // The model is downloaded once into the data folder; document embeddings are cached by content hash.
-const EMB_MODEL = 'Xenova/bge-m3';
+// BGE-M3 is hosted on the author's Hugging Face account; until that copy exists the original conversion is used.
+const DEFAULT_EMB_MODEL = 'John-creative/bge-m3-onnx';
+const FALLBACK_EMB_MODEL = 'Xenova/bge-m3';
 const crypto = require('crypto');
 let embedder = null, embedderLoading = null;
 const embState = { state: 'off', message: '', progress: 0 };
@@ -214,6 +280,7 @@ function fakeVec(t) {
   return Array.from(v, x => x / n);
 }
 const FAKE = process.env.SB_FAKE_EMBEDDINGS === '1';
+const isNetErr = e => /fetch failed|ENOTFOUND|ECONN|ETIMEDOUT|net::ERR|Failed to fetch/i.test(String(e && (e.message + ' ' + (e.cause && e.cause.message))));
 async function getEmbedder() {
   if (FAKE) { setEmbState('ready', 'test embeddings', 1); return async texts => ({ tolist: () => texts.map(fakeVec) }); }
   if (embedder) return embedder;
@@ -226,23 +293,33 @@ async function getEmbedder() {
     // download through Chromium's network stack: uses the Windows proxy settings and certificate store
     T.env.fetch = (url, opts) => net.fetch(String(url), opts);
     const files = {};
-    const ex = await T.pipeline('feature-extraction', EMB_MODEL, {
+    const load = repo => T.pipeline('feature-extraction', repo, {
       dtype: 'q8', device: 'cpu',
       progress_callback: p => {
         if (p && p.status === 'progress' && p.total) {
           files[p.file] = [p.loaded || 0, p.total];
           const all = Object.values(files), done = all.reduce((a, f) => a + f[0], 0), tot = all.reduce((a, f) => a + f[1], 0);
-          setEmbState('loading', `Downloading BGE-M3: ${(done / 1e6).toFixed(0)} / ${(tot / 1e6).toFixed(0)} MB`, tot ? done / tot : 0);
+          setEmbState('loading', `Downloading BGE-M3 from ${repo}: ${(done / 1e6).toFixed(0)} / ${(tot / 1e6).toFixed(0)} MB`, tot ? done / tot : 0);
         }
       }
     });
+    const s = readSettings();
+    const primary = REPO_ID.test(s.embedModel || '') ? s.embedModel : DEFAULT_EMB_MODEL;
+    let ex, used = primary;
+    try { ex = await load(primary); }
+    catch (e) {
+      // a missing or private repository is not a network problem: fall back to the original conversion
+      if (primary === FALLBACK_EMB_MODEL || isNetErr(e)) throw e;
+      used = FALLBACK_EMB_MODEL; Object.keys(files).forEach(k => delete files[k]);
+      ex = await load(FALLBACK_EMB_MODEL);
+    }
     embedder = ex;
-    setEmbState('ready', 'BGE-M3 ready', 1);
+    setEmbState('ready', `BGE-M3 ready (${used})`, 1);
     return ex;
   })();
   try { return await embedderLoading; } catch (e) {
     embedderLoading = null;
-    const msg = /fetch failed|ENOTFOUND|ECONN|ETIMEDOUT|net::ERR|Failed to fetch/i.test(String(e && (e.message + ' ' + (e.cause && e.cause.message)))) ? 'Could not download the BGE-M3 model from huggingface.co. Check the internet connection (or proxy) and try again.' : String(e.message || e);
+    const msg = isNetErr(e) ? 'Could not download the BGE-M3 model from huggingface.co. Check the internet connection (or proxy) and try again.' : String(e.message || e);
     setEmbState('error', msg); throw new Error(msg);
   }
 }
@@ -255,9 +332,10 @@ async function embedTexts(texts) {
   }
   return out;
 }
-const hashText = t => crypto.createHash('sha1').update(EMB_MODEL + '\n' + t).digest('hex').slice(0, 20);
+// cache key: the mirror holds the same weights, so vectors stay valid whichever copy was downloaded
+const hashText = t => crypto.createHash('sha1').update(FALLBACK_EMB_MODEL + '\n' + t).digest('hex').slice(0, 20);
 let indexing = false;
-ipcMain.handle('search:status', () => ({ ...embState, model: EMB_MODEL, cached: Object.keys(loadEmbCache()).length, enabled: readSettings().semanticSearch === true }));
+ipcMain.handle('search:status', () => ({ ...embState, model: REPO_ID.test(readSettings().embedModel || '') ? readSettings().embedModel : DEFAULT_EMB_MODEL, cached: Object.keys(loadEmbCache()).length, enabled: readSettings().semanticSearch === true }));
 ipcMain.handle('search:prepare', async () => { await getEmbedder(); return { ...embState }; });
 // docs: [{ text }] -> indexes missing texts, returns their hashes in order
 ipcMain.handle('search:index', async (_e, docs) => {

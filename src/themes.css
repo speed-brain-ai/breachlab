@@ -1,0 +1,115 @@
+/* Themes and fonts. The default (no data-theme) is the dark "Business" look from styles.css.
+   html[data-theme] = light | glass | present, html[data-font] = inter | source | atkinson | segoe | system,
+   html[data-heading] = sans (headings in the text font instead of Literata). */
+
+@font-face { font-family: "Inter"; font-weight: 400; src: url(fonts/inter-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 500; src: url(fonts/inter-latin-500-normal.woff2) format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 600; src: url(fonts/inter-latin-600-normal.woff2) format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 700; src: url(fonts/inter-latin-700-normal.woff2) format("woff2"); }
+@font-face { font-family: "Source Sans 3"; font-weight: 400; src: url(fonts/source-sans-3-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "Source Sans 3"; font-weight: 600; src: url(fonts/source-sans-3-latin-600-normal.woff2) format("woff2"); }
+@font-face { font-family: "Source Sans 3"; font-weight: 700; src: url(fonts/source-sans-3-latin-700-normal.woff2) format("woff2"); }
+@font-face { font-family: "Atkinson Hyperlegible"; font-weight: 400; src: url(fonts/atkinson-hyperlegible-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "Atkinson Hyperlegible"; font-weight: 700; src: url(fonts/atkinson-hyperlegible-latin-700-normal.woff2) format("woff2"); }
+
+/* fallbacks cover Cyrillic and Chinese with Windows system fonts */
+:root { --sans-fallback: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif; }
+:root { --sans: "IBM Plex Sans", var(--sans-fallback); --halo: #0b0b0c; }
+html[data-font="inter"] { --sans: "Inter", var(--sans-fallback); }
+html[data-font="source"] { --sans: "Source Sans 3", var(--sans-fallback); }
+html[data-font="atkinson"] { --sans: "Atkinson Hyperlegible", var(--sans-fallback); }
+html[data-font="segoe"] { --sans: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif; }
+html[data-font="system"] { --sans: system-ui, sans-serif; }
+html[data-heading="sans"] { --serif: var(--sans); }
+html:root { font-family: var(--sans); }
+body { font-family: var(--sans); }
+
+/* ------------------------------------------------------------------ light */
+html[data-theme="light"], html[data-theme="glass"] {
+  --bg: #f3f4f6; --card: #ffffff; --muted: #eef0f3; --accent: #e3e6eb; --border: #dadde3; --border2: #c3c8d0;
+  --text: #15171c; --mutedfg: #5b6270; --primary: #0d9488; --primaryfg: #ffffff; --note: #2f68cf; --important: #7445c0;
+  --warning: #9a6b00; --caution: #d0281c; --brain: #c8620a; --dot: #e3e6eb;
+  --ok: #12804a; --crit: #d0281c; --high: #c8560a; --med: #9a6b00; --low: #2f68cf;
+  --halo: #f3f4f6; color-scheme: light;
+}
+html[data-theme="light"] button.primary:hover, html[data-theme="glass"] button.primary:hover { background: #0f766e; border-color: #0f766e; }
+html[data-theme="light"] button.ai, html[data-theme="glass"] button.ai { color: #fff; }
+html[data-theme="light"] button.danger, html[data-theme="glass"] button.danger { border-color: #f1b8b3; color: #c0281c; }
+html[data-theme="light"] select:focus, html[data-theme="light"] input:focus, html[data-theme="light"] textarea:focus,
+html[data-theme="glass"] select:focus, html[data-theme="glass"] input:focus, html[data-theme="glass"] textarea:focus { box-shadow: 0 0 0 3px rgba(13,148,136,.16); }
+html[data-theme="light"] #topbar { background: rgba(255,255,255,.92); }
+html[data-theme="light"] #zoomCtl, html[data-theme="light"] .scenario-card, html[data-theme="light"] .levelmap,
+html[data-theme="light"] .lines-panel, html[data-theme="light"] .uc-player, html[data-theme="light"] .agent-panel { background: rgba(255,255,255,.96); }
+html[data-theme="light"] .banner, html[data-theme="glass"] .banner { background: rgba(255,255,255,.97); color: var(--text); }
+html[data-theme="light"] .banner.breach, html[data-theme="glass"] .banner.breach { background: linear-gradient(135deg, #fff1f0, #ffe3e0); }
+html[data-theme="light"] .banner.ok, html[data-theme="glass"] .banner.ok { background: linear-gradient(135deg, #e9fbf8, #d5f5f0); }
+html[data-theme="light"] .finding:hover, html[data-theme="glass"] .finding:hover { background: var(--muted); }
+html[data-theme="light"] .msg.bot, html[data-theme="glass"] .msg.bot { background: #f6f1fd; border-color: #dccbf3; }
+html[data-theme="light"] .verdict.pass, html[data-theme="light"] .status.pass, html[data-theme="glass"] .verdict.pass, html[data-theme="glass"] .status.pass { background: #d7f5f1; color: #0b6f66; }
+html[data-theme="light"] .verdict.fail, html[data-theme="light"] .status.fail, html[data-theme="glass"] .verdict.fail, html[data-theme="glass"] .status.fail { background: #fde4e1; color: #b42318; }
+html[data-theme="light"] .modal, html[data-theme="glass"] .modal { background: rgba(20,24,32,.32); }
+html[data-theme="light"] pre.code, html[data-theme="light"] .log, html[data-theme="light"] .azc-cmd code,
+html[data-theme="glass"] pre.code, html[data-theme="glass"] .log, html[data-theme="glass"] .azc-cmd code { background: #f6f7f9; color: #26324a; }
+html[data-theme="light"] .step.fail, html[data-theme="glass"] .step.fail { background: #fff1f0; border-color: #f1b8b3; }
+html[data-theme="light"] .bubble.a, html[data-theme="glass"] .bubble.a { background: #e6f7f5; border-color: #b6e6df; }
+html[data-theme="light"] .search-scrim, html[data-theme="glass"] .search-scrim { background: rgba(20,24,32,.18); }
+html[data-theme="light"] .toast, html[data-theme="light"] .ctxmenu, html[data-theme="light"] .menu,
+html[data-theme="glass"] .toast, html[data-theme="glass"] .ctxmenu, html[data-theme="glass"] .menu { box-shadow: 0 10px 30px rgba(20,24,32,.14); }
+html[data-theme="light"] .modal-card, html[data-theme="glass"] .modal-card { box-shadow: 0 30px 80px rgba(20,24,32,.25); }
+html[data-theme="light"] .ag-msg.user, html[data-theme="glass"] .ag-msg.user { background: #e3f6f4; border-color: #9fdcd5; }
+/* SVG that the documents and charts draw with dark-theme colours */
+html[data-theme="light"] [fill="#ecebe7"], html[data-theme="glass"] [fill="#ecebe7"] { fill: var(--text); }
+html[data-theme="light"] [fill="#8e9198"], html[data-theme="glass"] [fill="#8e9198"] { fill: var(--mutedfg); }
+html[data-theme="light"] [stroke="#2b2c30"], html[data-theme="glass"] [stroke="#2b2c30"] { stroke: var(--border); }
+html[data-theme="light"] [fill="#1b1c20"], html[data-theme="glass"] [fill="#1b1c20"] { fill: var(--muted); }
+html[data-theme="light"] [stroke="#0b0b0c"], html[data-theme="glass"] [stroke="#0b0b0c"] { stroke: var(--card); }
+html[data-theme="light"] [stroke="#ecebe7"], html[data-theme="glass"] [stroke="#ecebe7"] { stroke: var(--text); }
+html[data-theme="light"] .band-num, html[data-theme="glass"] .band-num { fill: rgba(71,85,105,.28); }
+
+/* ------------------------------------------------------------------ glass: light with high transparency */
+html[data-theme="glass"] {
+  --card: rgba(255,255,255,.58); --muted: rgba(255,255,255,.55); --accent: rgba(230,234,241,.7); --border: rgba(160,170,190,.35); --border2: rgba(140,150,170,.45);
+  --bg: transparent; --dot: rgba(120,130,150,.10); --halo: rgba(255,255,255,.75);
+}
+html[data-theme="glass"] body { background: radial-gradient(1200px 700px at 10% 0%, #d9ecf7 0%, transparent 60%), radial-gradient(1000px 800px at 100% 100%, #efe0f7 0%, transparent 55%), linear-gradient(135deg, #eef3f8, #f6f1f8 50%, #eaf6f3); background-attachment: fixed; }
+html[data-theme="glass"] #topbar, html[data-theme="glass"] #tabbar, html[data-theme="glass"] #palette, html[data-theme="glass"] #inspector, html[data-theme="glass"] #statusbar,
+html[data-theme="glass"] .modal-card, html[data-theme="glass"] .menu, html[data-theme="glass"] .ctxmenu, html[data-theme="glass"] .toast, html[data-theme="glass"] .search-pal,
+html[data-theme="glass"] #zoomCtl, html[data-theme="glass"] .scenario-card, html[data-theme="glass"] .levelmap, html[data-theme="glass"] .lines-panel, html[data-theme="glass"] .uc-player, html[data-theme="glass"] .agent-panel {
+  background: rgba(255,255,255,.55); backdrop-filter: blur(18px) saturate(1.5); -webkit-backdrop-filter: blur(18px) saturate(1.5);
+}
+html[data-theme="glass"] .modal-card, html[data-theme="glass"] .menu, html[data-theme="glass"] .ctxmenu, html[data-theme="glass"] .search-pal { background: rgba(255,255,255,.78); }
+html[data-theme="glass"] .dtab.on { background: rgba(255,255,255,.7); }
+html[data-theme="glass"] .dtab.on::after { background: transparent; }
+html[data-theme="glass"] select, html[data-theme="glass"] input[type=text], html[data-theme="glass"] input[type=number], html[data-theme="glass"] input[type=search],
+html[data-theme="glass"] input[type=password], html[data-theme="glass"] input[type=url], html[data-theme="glass"] textarea { background: rgba(255,255,255,.7); }
+html[data-theme="glass"] #stage { background-color: transparent; }
+html[data-theme="glass"] button { background: rgba(255,255,255,.6); }
+html[data-theme="glass"] button.primary { background: var(--primary); }
+html[data-theme="glass"] button.ai { background: var(--important); }
+html[data-theme="glass"] button.ai:hover, html[data-theme="light"] button.ai:hover { background: #8a5bd6; }
+
+/* ------------------------------------------------------------------ presentation / live: high contrast for projectors and screen sharing */
+html[data-theme="present"] {
+  --bg: #000000; --card: #0c0e11; --muted: #16191e; --accent: #20242b; --border: #3a3f48; --border2: #565c68;
+  --text: #ffffff; --mutedfg: #c3c8d1; --primary: #33f0dd; --note: #8db4ff; --important: #c9a2ff; --dot: #23272e; --halo: #000000;
+}
+html[data-theme="present"] body { font-size: 14.5px; }
+html[data-theme="present"] .node-label { font-size: 13.5px; stroke-width: 5px; }
+html[data-theme="present"] .edge-label { font-size: 12.5px; }
+html[data-theme="present"] .zone-label { font-size: 14px; }
+html[data-theme="present"] .edge path.vis { stroke-width: 2.6; }
+html[data-theme="present"] #topbar { background: #0c0e11; }
+
+/* theme preview cards in the settings */
+.theme-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.theme-card { border: 1px solid var(--border2); border-radius: 8px; padding: 8px; cursor: pointer; background: var(--card); text-align: left; white-space: normal; }
+.theme-card.on { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary); }
+.theme-card .tc-prev { height: 64px; border-radius: 5px; margin-bottom: 7px; display: grid; grid-template-columns: 22% 1fr; gap: 4px; padding: 5px; }
+.theme-card .tc-prev i { border-radius: 3px; display: block; }
+.theme-card b { display: block; font-size: 12.5px; }
+.theme-card small { color: var(--mutedfg); font-size: 11px; line-height: 1.35; display: block; margin-top: 2px; }
+.tc-dark { background: #0b0b0c; } .tc-dark i { background: #1b1c20; } .tc-dark i + i { background: #141518; border: 1px solid #2ad8ca; }
+.tc-light { background: #f3f4f6; } .tc-light i { background: #ffffff; border: 1px solid #dadde3; } .tc-light i + i { border-color: #0d9488; }
+.tc-glass { background: linear-gradient(135deg, #d9ecf7, #efe0f7 60%, #e2f4ef); } .tc-glass i { background: rgba(255,255,255,.55); } .tc-glass i + i { border: 1px solid #0d9488; }
+.tc-present { background: #000; } .tc-present i { background: #16191e; } .tc-present i + i { background: #0c0e11; border: 2px solid #33f0dd; }
+.font-sample { margin-top: 6px; padding: 8px 10px; border: 1px dashed var(--border2); border-radius: var(--r); font-size: 14px; }

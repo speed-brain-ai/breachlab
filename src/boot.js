@@ -34,4 +34,5 @@
     else core.runAct(act);
   });
   window.__sbReady = true;
+  if (window.host.appReady) window.host.appReady();   // closes the splash window
 })();

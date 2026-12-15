@@ -308,7 +308,7 @@
     if (det.dataset.step !== sel || det.dataset.ver !== String(r.ver || 0)) {
       det.dataset.step = sel; det.dataset.ver = String(r.ver || 0);
       det.innerHTML = `<h3>${dot(r.status)} ${esc(s.title)}${s.optional ? ' <span class="muted">optional</span>' : ''}</h3>
-        <div class="azc-learn">${s.learn}</div>
+        <div class="azc-learn">${SB.i18n ? SB.i18n.t(s.learn) : s.learn}</div>
         <div class="azc-result">${r.html || `<p class="muted">${esc(r.summary)}</p>`}</div>
         <div class="azc-cmd"><span>Command</span><code>${esc(s.cmd(ctx))}</code></div>
         <div class="row"><button data-rerun="${s.id}" ${running ? 'disabled' : ''}>Check this step again</button></div>`;

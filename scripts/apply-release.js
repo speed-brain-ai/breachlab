@@ -55,3 +55,24 @@ if (JSON.stringify(pkg) !== before) {
 } else {
   console.log(`release: ${rel.productName} ${rel.version} (package.json already up to date)`);
 }
+
+// Citation (CITATION.cff and the "How to cite" section of README.md) follows the release version and date.
+const year = (rel.releaseDate || new Date().toISOString().slice(0, 10)).slice(0, 4);
+const cffFile = path.join(root, 'CITATION.cff');
+if (fs.existsSync(cffFile)) {
+  const cff = fs.readFileSync(cffFile, 'utf8');
+  let next = cff.replace(/^version: ".*"$/m, `version: "${rel.version}"`);
+  if (rel.releaseDate) next = next.replace(/^date-released: ".*"$/m, `date-released: "${rel.releaseDate}"`);
+  if (rel.license) next = next.replace(/^license: .*$/m, `license: ${rel.license.trim()}`);
+  if (next !== cff) { fs.writeFileSync(cffFile, next); console.log(`release: CITATION.cff -> ${rel.version}`); }
+}
+const readmeFile = path.join(root, 'README.md');
+if (fs.existsSync(readmeFile)) {
+  const md = fs.readFileSync(readmeFile, 'utf8');
+  const next = md
+    .replace(/(\*BreachLab\* \(Version )[^)]+(\) \[Computer software\])/, `$1${rel.version}$2`)
+    .replace(/(Loschnig, J\. \()\d{4}(\)\. \*BreachLab\*)/, `$1${year}$2`)
+    .replace(/(  version   = \{)[^}]+(\})/, `$1${rel.version}$2`)
+    .replace(/(  year      = \{)\d{4}(\})/, `$1${year}$2`);
+  if (next !== md) { fs.writeFileSync(readmeFile, next); console.log(`release: README citation -> ${rel.version}`); }
+}
