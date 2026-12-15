@@ -3,13 +3,13 @@
 Downloads the files BreachLab needs from the ONNX conversion Xenova/bge-m3
 (about 570 MB: int8 model, tokenizer, config), adds a model card that keeps
 the original MIT license and credits BAAI and the conversion, and uploads
-everything to your repository. BreachLab loads John-creative/bge-m3-onnx by
+everything to your repository. BreachLab loads speed-brain-ai/bge-m3-onnx by
 default and falls back to Xenova/bge-m3 as long as your copy does not exist.
 
     pip install -U huggingface_hub
     hf auth login                       # or set HF_TOKEN
     python scripts/hf_mirror_bge.py
-    python scripts/hf_mirror_bge.py --repo John-creative/bge-m3-onnx
+    python scripts/hf_mirror_bge.py --repo speed-brain-ai/bge-m3-onnx
 """
 import argparse, sys
 from pathlib import Path
@@ -50,7 +50,7 @@ Files: config.json, tokenizer files and onnx/model_quantized.onnx.
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--repo', default='John-creative/bge-m3-onnx')
+    ap.add_argument('--repo', default='speed-brain-ai/bge-m3-onnx')
     ap.add_argument('--private', action='store_true', help='private repository (BreachLab then cannot download it without a token)')
     a = ap.parse_args()
     from huggingface_hub import HfApi, snapshot_download, hf_hub_download
@@ -65,6 +65,12 @@ def main() -> int:
     except Exception:
         print('BAAI/bge-m3 has no LICENSE file; the model card states the MIT license.')
     api = HfApi()
+    me = api.whoami()
+    spaces = [me.get('name')] + [o.get('name') for o in me.get('orgs', [])]
+    print(f"Signed in as {me.get('name')} (organisations: {', '.join(spaces[1:]) or 'none'})")
+    if a.repo.split('/')[0] not in spaces:
+        sys.exit(f'This token cannot write to "{a.repo.split("/")[0]}". Sign in with a write token of that account, '
+                 f'or use --repo {me.get("name")}/{a.repo.split("/")[1]} and set the same repository in Settings → Search and data.')
     api.create_repo(a.repo, repo_type='model', private=a.private, exist_ok=True)
     api.upload_folder(folder_path=str(local), repo_id=a.repo, repo_type='model', commit_message=f'Copy of {SOURCE} (ONNX int8) for BreachLab', ignore_patterns=['.cache/*', '.cache/**'])
     print(f'Done: https://huggingface.co/{a.repo}')

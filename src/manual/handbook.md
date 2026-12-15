@@ -159,8 +159,11 @@ Settings (gear in the top bar or **File → Settings…**) has four sections.
   - **Language**: English or Deutsch. The window reloads; open tabs stay open. Generated documents (arc42, technical sheets, exports), this handbook, security findings and simulation steps stay in English in this version.
   - **Display**: UI zoom (also `Ctrl` + mouse wheel, `Ctrl +` / `Ctrl −` / `Ctrl 0`). Drag the panel edges to make them wider.
 - **Integrations**: GitHub owner and token for repositories; Azure CLI subscription, resource group, location and stack name for real deployments (**Check Azure connection…** fills them in).
-- **Search and data**: semantic search with BGE-M3 and its model source (Hugging Face repository, default `John-creative/bge-m3-onnx`, fallback `Xenova/bge-m3`), notes export to the repository, and the folder with the official Azure icon pack.
+- **Search and data**: semantic search with BGE-M3 and its model source (Hugging Face repository, default `speed-brain-ai/bge-m3-onnx`, fallback `Xenova/bge-m3`), notes export to the repository, and the folder with the official Azure icon pack.
 Name, version and contact data of the app are in `build/release.json`.
+
+## Web demo and downloads
+The **Windows client** is on GitHub Releases (github.com/speed-brain-ai/breachlab): unzip and start the portable exe, nothing is installed. Hugging Face (huggingface.co/speed-brain-ai/BreachLab) has the model card with the download link. The **web demo** (Hugging Face Space speed-brain-ai/breachlab-demo) runs the same app in the browser with all local simulations, the levels, exports and the offline AI desk. AI models and keys, the Azure CLI, Git and GitHub, icon folders and semantic search need the Windows client; in the demo they open a download dialog. Projects in the web demo are stored in the browser.
 
 ## Keyboard shortcuts
 `Ctrl+T` templates · `Ctrl+W` close tab · `Ctrl+Tab` / `Ctrl+Shift+Tab` next / previous tab · `Ctrl+K` search · `Ctrl+J` AI desk · `F1` handbook · `P` presentation mode · `M` level map · `L` layered view · `F` fit · `O` organize · `Ctrl+A` select all · `Space` + drag pan · arrow keys nudge · `Del` delete · `Ctrl+Z` / `Ctrl+Y` undo / redo · `Ctrl+S` save · `Ctrl+O` import project file · `Ctrl +` / `Ctrl −` / `Ctrl 0` UI zoom · `Esc` stop animation · right-click an icon for its menu.

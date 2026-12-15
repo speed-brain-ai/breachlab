@@ -328,7 +328,7 @@ Allowed actions:
   function offlineAnswer(text, r) {
     const secs = [...new Set(r.hits.map(h => h.section))].slice(0, 2).map(id => HB.sections.find(s => s.id === id));
     const body = secs.length ? secs.map(s => `### ${s.title}\n${s.body.split('\n').slice(0, 14).join('\n')}`).join('\n\n') : 'I found nothing in the handbook for that.';
-    return { role: 'assistant', content: `${L('From the handbook:')}\n\n${body}\n\n*${L('Add an API key in Settings → AI to chat with me, let me explain your architecture and build use cases on the map.')}*`, sources: secs.map(s => s.title) };
+    return { role: 'assistant', content: `${L('From the handbook:')}\n\n${body}\n\n*${window.host && window.host.isWebDemo ? L('In the Windows client I chat with your own AI model, explain your architecture and build use cases on the map.') : L('Add an API key in Settings → AI to chat with me, let me explain your architecture and build use cases on the map.')}*`, sources: secs.map(s => s.title) };
   }
   async function askModel(text, r) {
     const ctx = `HANDBOOK EXCERPTS:\n${r.hits.map(h => `[${h.title}]\n${h.text}`).join('\n\n') || '(none)'}\n\nARCHITECTURE JSON:\n${JSON.stringify(architectureJson())}\n\nPROJECT:\n${JSON.stringify(projectSummary())}\n\nUI STATE:\n${JSON.stringify(uiState())}\n\nUSER MESSAGE:\n${text}`;

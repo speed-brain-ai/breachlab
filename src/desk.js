@@ -64,7 +64,9 @@
       text = L('You are on the map of {where} ({n} components). How can I help?', { where, n: c.nodes });
       sugg = [s(L('Explain this architecture'), 'guide'), s(L('Is this architecture secure?'), 'judge'), s(L('How can we reduce the monthly cost?'), 'consultant', 'cost'), s(L('Organize the map into a logical flow'), 'guide')];
     }
-    if (!online) text += '\n\n*' + L('No AI provider is set up: I answer from the handbook and the built-in playbooks. Settings → AI connects a model.') + '*';
+    if (!online) text += '\n\n*' + (window.host && window.host.isWebDemo
+      ? L('Web demo: I answer from the handbook and the built-in playbooks. The Windows client connects your own AI model.')
+      : L('No AI provider is set up: I answer from the handbook and the built-in playbooks. Settings → AI connects a model.')) + '*';
     return { text, sugg };
   }
 

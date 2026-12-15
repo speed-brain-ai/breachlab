@@ -10,7 +10,7 @@ Machine-learning model (downloaded on first use, not bundled with the app)
 - BGE-M3 by BAAI (Beijing Academy of Artificial Intelligence), MIT License.
   https://huggingface.co/BAAI/bge-m3
   ONNX conversion with int8 quantisation: https://huggingface.co/Xenova/bge-m3
-  Copy hosted for BreachLab: https://huggingface.co/John-creative/bge-m3-onnx
+  Copy hosted for BreachLab: https://huggingface.co/speed-brain-ai/bge-m3-onnx
 
 Language models used through APIs
 - Anthropic Claude, OpenAI and Azure OpenAI models are online services under the

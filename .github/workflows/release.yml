@@ -1,0 +1,54 @@
+# Dev → prod, step 1: every version tag (v1.2.3) builds the Windows client on a GitHub-hosted runner
+# and attaches it to a DRAFT release: the portable exe, the zip and SHA256SUMS.txt.
+# Test the draft, then press "Publish release": publish.yml updates the Hugging Face model card and the web demo.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Check that the tag matches build/release.json
+        shell: pwsh
+        run: |
+          $v = (Get-Content build/release.json -Raw | ConvertFrom-Json).version
+          if ("v$v" -ne "${{ github.ref_name }}") { throw "Tag ${{ github.ref_name }} does not match version $v in build/release.json" }
+      - name: Install (exact versions from package-lock.json)
+        run: npm ci --no-audit --no-fund
+      - name: Build portable exe
+        run: npm run dist
+      - name: Build the web demo (check only; publish.yml deploys it)
+        run: node scripts/build-space.js
+      - name: Package exe, zip and checksums
+        shell: pwsh
+        run: |
+          $rel = Get-Content build/release.json -Raw | ConvertFrom-Json
+          $name = $rel.productName.Trim() -replace ' ', '-'
+          $v = $rel.version
+          $exe = "dist/$name-$v-portable.exe"
+          if (-not (Test-Path $exe)) { throw "Not found: $exe" }
+          New-Item -ItemType Directory -Force release | Out-Null
+          Copy-Item $exe release/
+          Compress-Archive -Path $exe, LICENSE, NOTICE, THIRD_PARTY_LICENSES.md -DestinationPath "release/$name-$v-win-x64.zip" -CompressionLevel Optimal
+          Get-ChildItem release -File | Sort-Object Name | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Set-Content release/SHA256SUMS.txt -Encoding ascii
+          Get-Content release/SHA256SUMS.txt
+          ($rel.releaseNotes | ForEach-Object { "- $_" }) -join "`n" | Set-Content notes.md -Encoding utf8
+      - name: Draft release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $rel = Get-Content build/release.json -Raw | ConvertFrom-Json
+          $files = Get-ChildItem release -File | ForEach-Object { $_.FullName }
+          gh release create "${{ github.ref_name }}" $files --draft --title "$($rel.productName) $($rel.version)" --notes-file notes.md

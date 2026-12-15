@@ -154,7 +154,7 @@ ipcMain.handle('settings:get', () => {
     notesToRepo: s.notesToRepo === true, semanticSearch: s.semanticSearch === true, uiZoom: s.uiZoom || 0,
     theme: APPEARANCE.theme.includes(s.theme) ? s.theme : 'dark', font: APPEARANCE.font.includes(s.font) ? s.font : 'plex',
     heading: s.heading === 'sans' ? 'sans' : 'serif', lang: LANGS.includes(s.lang) ? s.lang : 'en',
-    embedModel: REPO_ID.test(s.embedModel || '') ? s.embedModel : DEFAULT_EMB_MODEL
+    embedModel: embRepo(s.embedModel)
   };
 });
 const APPEARANCE = { theme: ['dark', 'light', 'glass', 'present'], font: ['plex', 'inter', 'source', 'atkinson', 'segoe', 'system'] };
@@ -244,7 +244,10 @@ ipcMain.handle('projects:openTrash', () => { const t = path.join(projDir(), '.tr
 // Multilingual embeddings with BAAI bge-m3 (ONNX, int8, ~570 MB) via transformers.js on the CPU.
 // The model is downloaded once into the data folder; document embeddings are cached by content hash.
 // BGE-M3 is hosted on the author's Hugging Face account; until that copy exists the original conversion is used.
-const DEFAULT_EMB_MODEL = 'John-creative/bge-m3-onnx';
+const DEFAULT_EMB_MODEL = 'speed-brain-ai/bge-m3-onnx';
+// earlier default (2.6.0–2.7.0); a saved value equal to it follows the new default
+const LEGACY_EMB_MODELS = ['John-creative/bge-m3-onnx'];
+const embRepo = v => (REPO_ID.test(v || '') && !LEGACY_EMB_MODELS.includes(v) ? v : DEFAULT_EMB_MODEL);
 const FALLBACK_EMB_MODEL = 'Xenova/bge-m3';
 const crypto = require('crypto');
 let embedder = null, embedderLoading = null;
@@ -304,7 +307,7 @@ async function getEmbedder() {
       }
     });
     const s = readSettings();
-    const primary = REPO_ID.test(s.embedModel || '') ? s.embedModel : DEFAULT_EMB_MODEL;
+    const primary = embRepo(s.embedModel);
     let ex, used = primary;
     try { ex = await load(primary); }
     catch (e) {
@@ -335,7 +338,7 @@ async function embedTexts(texts) {
 // cache key: the mirror holds the same weights, so vectors stay valid whichever copy was downloaded
 const hashText = t => crypto.createHash('sha1').update(FALLBACK_EMB_MODEL + '\n' + t).digest('hex').slice(0, 20);
 let indexing = false;
-ipcMain.handle('search:status', () => ({ ...embState, model: REPO_ID.test(readSettings().embedModel || '') ? readSettings().embedModel : DEFAULT_EMB_MODEL, cached: Object.keys(loadEmbCache()).length, enabled: readSettings().semanticSearch === true }));
+ipcMain.handle('search:status', () => ({ ...embState, model: embRepo(readSettings().embedModel), cached: Object.keys(loadEmbCache()).length, enabled: readSettings().semanticSearch === true }));
 ipcMain.handle('search:prepare', async () => { await getEmbedder(); return { ...embState }; });
 // docs: [{ text }] -> indexes missing texts, returns their hashes in order
 ipcMain.handle('search:index', async (_e, docs) => {

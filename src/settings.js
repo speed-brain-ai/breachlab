@@ -127,7 +127,7 @@
       <section data-sec-body="data">
         <div class="section-title">Search</div>
         <label class="check"><input id="s-semantic" type="checkbox" ${s.semanticSearch ? 'checked' : ''}> Semantic search with BGE-M3 (multilingual, runs locally; one-time download of about 570 MB)</label>
-        <div class="field" style="margin-top:8px"><label>Model source (Hugging Face repository)</label><input id="s-embmodel" type="text" value="${esc(s.embedModel || '')}" placeholder="John-creative/bge-m3-onnx"></div>
+        <div class="field" style="margin-top:8px"><label>Model source (Hugging Face repository)</label><input id="s-embmodel" type="text" value="${esc(s.embedModel || '')}" placeholder="speed-brain-ai/bge-m3-onnx"></div>
         <div class="muted" style="margin:-4px 0 8px">If this repository does not exist yet, BreachLab loads the original conversion <code>Xenova/bge-m3</code> instead. BGE-M3 is MIT-licensed (BAAI).</div>
         <div class="row" style="align-items:center;margin-top:6px"><button id="s-semprep">Download / load model now</button><span class="muted" id="s-semstate">–</span></div>
         <div class="section-title">Notes</div>
@@ -141,6 +141,14 @@
       <div class="actions"><button id="s-cancel">Cancel</button><button id="s-save" class="primary">Save</button></div>`;
     $('#modal').classList.remove('hidden');
 
+    // web demo (Hugging Face Space): AI providers, Azure, GitHub and the local search model belong to the desktop client
+    if (window.host.isWebDemo) {
+      const lock = `<div class="demo-lock"><b>${L('Desktop client only')}</b> ${L('AI providers, the Azure CLI, Git repositories and the local search model run in the Windows client. The web demo runs every simulation.')} <button class="linkbtn" data-demo-dl>${L('Download BreachLab')}</button></div>`;
+      ['ai', 'int'].forEach(k => { const sec = card.querySelector(`[data-sec-body="${k}"]`); if (sec) { sec.insertAdjacentHTML('afterbegin', lock); sec.querySelectorAll('input, select, textarea, button:not([data-demo-dl])').forEach(x => { x.disabled = true; }); } });
+      ['#s-semantic', '#s-embmodel', '#s-semprep'].forEach(id => { const x = card.querySelector(id); if (x) x.disabled = true; });
+      const dsec = card.querySelector('[data-sec-body="data"]'); if (dsec) dsec.insertAdjacentHTML('afterbegin', lock);
+      card.querySelectorAll('[data-demo-dl]').forEach(b => { b.onclick = () => window.SB.demo && window.SB.demo.download(); });
+    }
     const show = k => { $$('#modalCard [data-sec]').forEach(b => b.classList.toggle('on', b.dataset.sec === k)); $$('#modalCard [data-sec-body]').forEach(b => { b.hidden = b.dataset.secBody !== k; }); };
     show(SECTIONS.some(x => x[0] === section) ? section : 'ai');
     $$('#modalCard [data-sec]').forEach(b => b.onclick = () => show(b.dataset.sec));

@@ -1,8 +1,8 @@
 {
   "_help": "Release info. Edit name, version and contact here. 'npm start' and 'npm run dist' apply it to package.json automatically ('npm run release' does it on its own). Version format: MAJOR.MINOR.PATCH, e.g. 2.1.0 or 2.1.0-beta.1.",
   "productName": "BreachLab",
-  "version": "2.7.0",
-  "releaseDate": "2026-12-14",
+  "version": "2.7.1",
+  "releaseDate": "2026-12-15",
   "channel": "stable",
   "author": "John Loschnig",
   "email": "mail@johnloschnig.de",
@@ -10,11 +10,11 @@
   "repository": "https://github.com/speed-brain-ai/breachlab",
   "license": "Apache-2.0",
   "releaseNotes": [
-    "Select several objects: drag a frame, Ctrl+A, Ctrl/Shift + click; move the group, nudge it with the arrow keys, delete it in one undo step; Space + drag or the middle mouse button pans",
-    "Organize view (O): sorts the map into a logical left-to-right flow with identity above and operations below, keeps all containers and reduces crossings; with an AI provider the agent decides the stage of every component",
-    "Technical level: the request flow of a use case as a workflow (key settings, connection types, identity and secrets, logging) in addition to the component cards",
-    "Architecture view: required arc42 chapters per project, marked with complete or missing and listed in the repository documentation",
-    "Light themes: the canvas dots are light grey and much fainter",
-    "README: How to cite, plus CITATION.cff for GitHub's Cite this repository"
+    "Web demo: the app runs as a static Hugging Face Space (node scripts/build-space.js, scripts/hf_space_deploy.py); simulations work in the browser, AI models, Azure CLI, Git/GitHub and semantic search open a download dialog for the Windows client",
+    "Release pipeline: a version tag builds the zip, the portable exe and SHA256SUMS.txt on GitHub; publishing the release updates the Hugging Face model card (download link and SHA-256) and deploys the web demo",
+    "The Windows client is downloaded from GitHub Releases only; Hugging Face links to it (its ClamAV scan marks the large Electron build as unsafe)",
+    "Hugging Face: namespace speed-brain-ai (model card, BGE-M3 copy, Space), account check before uploads, collection, public/private switch and scan reports (scripts/hf_setup.py, hf_scan_status.py, hf_scan_probe.py)",
+    "Third-party license list is built from package-lock.json, so release.ps1 works without node_modules",
+    "README: download, web demo, two-minute video and release pipeline"
   ]
 }

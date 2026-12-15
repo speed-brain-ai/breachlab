@@ -8,14 +8,15 @@
   3. Creates the annotated tag v<version> with the release notes as message.
   4. Pushes the branch and the tag. On GitHub the tag starts the release workflow,
      which builds the portable exe and attaches it to a DRAFT release.
-  Publish the draft (and run scripts/hf_publish.py) only after your final test.
+  Publish the draft only after your final test: publishing starts publish.yml, which updates
+  the Hugging Face model card and the web demo Space.
 
 .EXAMPLE
-  .\scripts\release.ps1                 # commit, tag v2.6.0, push
+  .\scripts\release.ps1                 # commit, tag v<version>, push
 .EXAMPLE
   .\scripts\release.ps1 -NoPush         # commit and tag locally only
 .EXAMPLE
-  .\scripts\release.ps1 -Message "BreachLab 2.6.0: themes, German, splash"
+  .\scripts\release.ps1 -Message "BreachLab 2.7.1: web demo, release pipeline"
 #>
 param(
   [switch]$NoPush,

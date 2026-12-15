@@ -1,0 +1,64 @@
+# Dev → prod, step 2: when you publish a release on GitHub, Hugging Face is updated.
+# The client is downloaded from GitHub Releases only. Hugging Face gets the model card with the download
+# link and the SHA-256 from SHA256SUMS.txt of the release (no binaries), and the web demo Space is rebuilt.
+#
+# Needs once (repository settings → Secrets and variables → Actions):
+#   secret   HF_TOKEN  a Hugging Face write token of the account or organisation speed-brain-ai
+#   variable HF_REPO   (optional) default speed-brain-ai/BreachLab
+#   variable HF_SPACE  (optional) default speed-brain-ai/breachlab-demo; set to "off" to skip the Space
+name: publish
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to push to Hugging Face (for example v2.7.1)
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  huggingface:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      HF_REPO: ${{ vars.HF_REPO || 'speed-brain-ai/BreachLab' }}
+      HF_SPACE: ${{ vars.HF_SPACE || 'speed-brain-ai/breachlab-demo' }}
+    steps:
+      - name: Check the Hugging Face token
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          if [ -z "$HF_TOKEN" ]; then echo "::error::Add the secret HF_TOKEN (Hugging Face write token for speed-brain-ai) in the repository settings."; exit 1; fi
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Read the checksums of the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$TAG" --dir release --pattern 'SHA256SUMS.txt'
+          cat release/SHA256SUMS.txt
+      - name: Install huggingface_hub
+        run: pip install -U huggingface_hub
+      - name: Update the model card on Hugging Face
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        # --private only matters when the repository does not exist yet; make it public with scripts/hf_setup.py public
+        run: python scripts/hf_publish.py --assets release --tag "$TAG" --repo "$HF_REPO" --private --yes
+      - name: Deploy the web demo Space
+        if: env.HF_SPACE != 'off'
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          node scripts/build-space.js
+          python scripts/hf_space_deploy.py --space "$HF_SPACE" --dir build/space --tag "$TAG" --private

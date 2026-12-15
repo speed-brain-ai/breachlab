@@ -17,5 +17,7 @@ icons/
 
 # release artefacts made by the scripts
 build/hf-bge-m3/
+build/space/
+build/video/
 *.zip
 *.sha256

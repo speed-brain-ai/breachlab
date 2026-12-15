@@ -6,6 +6,22 @@
 
 **Design it, break it, fix it, before it is real.** BreachLab is a Windows desktop app (Electron) by [speedbrain](https://speedbrain.ai) for designing, simulating and presenting Azure AI solutions, including hybrid connections to the company campus. Forget a firewall, leave storage public or skip MFA, and watch the breach happen. It is built for fast learning, workshops and live demos.
 
+## Download, web demo and video
+
+| | |
+| --- | --- |
+| ⬇ **Windows client** | [GitHub Releases](https://github.com/speed-brain-ai/breachlab/releases/latest): portable `BreachLab-<version>-win-x64.zip` with `SHA256SUMS.txt` |
+| 🤗 **Hugging Face** | [speed-brain-ai/BreachLab](https://huggingface.co/speed-brain-ai/BreachLab): model card with links, the search model and the web demo |
+| ▶ **Web demo** | [Hugging Face Space](https://huggingface.co/spaces/speed-brain-ai/breachlab-demo): the simulations in your browser, no install |
+| 🎬 **Video** | Two minutes, all features (below) |
+
+<!-- video -->
+<p align="center"><img src="docs/images/breachlab-video-poster.png" alt="BreachLab in two minutes" width="100%"></p>
+<p align="center"><i>The two-minute video follows on YouTube.</i></p>
+<!-- /video -->
+
+Unzip and start `BreachLab-<version>-portable.exe`; nothing is installed. Check the download with `Get-FileHash .\BreachLab-<version>-win-x64.zip` against `SHA256SUMS.txt`. The exe is not code-signed yet, so Windows SmartScreen asks once ("More info → Run anyway").
+
 Every project has three levels, linked by drill-down clicks:
 
 | Level | What you see | Drill down |
@@ -180,29 +196,56 @@ Settings and stored keys stay in `%APPDATA%\speedbrain Cloud Simulator` (the fol
 
 **License**: BreachLab is licensed under the **Apache License 2.0** (`LICENSE`, `NOTICE`). The models keep their own licenses: BGE-M3 (BAAI) is MIT; models used through an API (Anthropic, OpenAI, Azure OpenAI) are governed by the provider's terms. Bundled libraries and fonts are listed in `THIRD_PARTY_LICENSES.md` (`npm run third-party` regenerates it).
 
-## Release process (git tag per version)
+## Release pipeline: GitHub → Hugging Face
 
-Every release gets a git tag with its version number, `v<version>` from `build/release.json`:
+GitHub is the channel from development to production and the only download source of the Windows client. Hugging Face links to the GitHub release and hosts the web demo. Step by step, including the one-time setup: [docs/RELEASING.md](docs/RELEASING.md).
 
 ```
-.\scripts\release.ps1            # checks the tag is new, commits, tags v2.6.0 with the release notes, pushes branch and tag
+.\scripts\release.ps1            # checks the tag is new, commits, tags v<version> with the release notes, pushes branch and tag
 .\scripts\release.ps1 -NoPush    # commit and tag only
 ```
 
-The tag starts the GitHub workflow `.github/workflows/release.yml`: it checks that the tag matches `release.json`, builds the portable exe on Windows and creates a **draft** GitHub release with the exe and its SHA-256. You publish the draft after your test.
+1. **Tag `v<version>`** (from `build/release.json`) starts `.github/workflows/release.yml` on a GitHub-hosted Windows runner: it checks the tag against `release.json`, runs `npm ci` and `npm run dist`, checks the web demo build and creates a **draft** GitHub release with `BreachLab-<version>-win-x64.zip`, the portable exe and `SHA256SUMS.txt`.
+2. **You test the draft and press Publish.**
+3. **Publish** starts `.github/workflows/publish.yml`: it reads `SHA256SUMS.txt` of the release and updates the model card of `speed-brain-ai/BreachLab` (download link to the GitHub release, SHA-256, tag `v<version>`; no binaries). Then it builds the web demo and deploys it to the Space.
+
+One-time setup in the GitHub repository (Settings → Secrets and variables → Actions):
+
+| Name | Kind | Value |
+| --- | --- | --- |
+| `HF_TOKEN` | Secret | Hugging Face access token of `speed-brain-ai` with write access |
+| `HF_REPO` | Variable (optional) | Model repository, default `speed-brain-ai/BreachLab` |
+| `HF_SPACE` | Variable (optional) | Space, default `speed-brain-ai/breachlab-demo`; `off` skips the Space |
+
+A failed Hugging Face step can be repeated without a new build: Actions → *publish* → *Run workflow* with the tag. The same by hand (for example from your PC): `python scripts/hf_publish.py --from-github v<version>`.
 
 ## Hugging Face
-
-After a version has passed the final test:
 
 ```
 pip install -U huggingface_hub
 hf auth login
-python scripts/hf_publish.py         # zips the exe with LICENSE, NOTICE and THIRD_PARTY_LICENSES.md and uploads it to John-creative/BreachLab (releases/v<version>/)
-python scripts/hf_mirror_bge.py      # copies the BGE-M3 ONNX files (tokenizer + quantized model, MIT) to John-creative/bge-m3-onnx
+python scripts/hf_publish.py --from-github v2.7.1     # model card for a GitHub release (download link + SHA-256)
+python scripts/hf_setup.py remove-binaries            # once: delete old release zips from the Hugging Face repository
+python scripts/hf_mirror_bge.py                       # copies the BGE-M3 ONNX files (tokenizer + quantized model, MIT) to speed-brain-ai/bge-m3-onnx
+python scripts/hf_setup.py collection                 # collection "BreachLab by speedbrain.ai": model card, Space, BGE model
+python scripts/hf_setup.py public                     # make repository and Space public (private: back again)
+python scripts/hf_scan_status.py                      # security scan result of every file, per scanner
 ```
 
-The app loads BGE-M3 from **`John-creative/bge-m3-onnx`** (Settings → Search and data → model source) and falls back to `Xenova/bge-m3` while that copy does not exist yet.
+The app loads BGE-M3 from **`speed-brain-ai/bge-m3-onnx`** (Settings → Search and data → model source) and falls back to `Xenova/bge-m3` while that copy does not exist yet.
+
+**Why the client is not on Hugging Face.** Hugging Face runs every uploaded file through ClamAV. ClamAV marks the release zip as *unsafe* ("1 infection") without naming a finding: unpacked (zip → portable exe → app) the build is about 860 MB, beyond ClamAV's default scan limits. Users would see a red warning, so the client is published on GitHub only. `python scripts/hf_scan_status.py` prints each scanner's verdict for the files on Hugging Face, `python scripts/hf_scan_probe.py` checks whether the scan reports size limits. Code signing (for example Azure Trusted Signing) helps with Windows SmartScreen.
+
+## Web demo (Hugging Face Space)
+
+The web demo is the same app in the browser, built from `src/` by `node scripts/build-space.js` into `build/space/` (a static Space, no server). It runs every local simulation: security simulation, chaos, customer orders, deployment timeline, organize view, arc42 and technical levels, exports, the handbook and the offline AI desk. Everything that needs money or your machine is switched off and opens a "Download the Windows client" dialog instead: AI models and API keys, Azure CLI and the connection check, local Git repositories and GitHub, icon folders and semantic search. Projects are stored in the browser (localStorage).
+
+```
+node scripts/build-space.js                                   # build/space/
+python scripts/hf_space_deploy.py --private                   # first deploy, private
+```
+
+Links in the demo (download, video, website) come from `web/demo.config.json`. Set the video link once it is on YouTube: `node scripts/set-video.js https://www.youtube.com/watch?v=…` (updates `demo.config.json` and the video block in this README).
 
 ## Keyboard
 
@@ -212,13 +255,13 @@ The app loads BGE-M3 from **`John-creative/bge-m3-onnx`** (Settings → Search a
 
 If you use BreachLab in your work, teaching, a publication or a workshop, please cite it. GitHub shows the same data under **Cite this repository** (from `CITATION.cff`).
 
-> Loschnig, J. (2026). *BreachLab* (Version 2.7.0) [Computer software]. speedbrain. https://github.com/speed-brain-ai/breachlab
+> Loschnig, J. (2026). *BreachLab* (Version 2.7.1) [Computer software]. speedbrain. https://github.com/speed-brain-ai/breachlab
 
 ```bibtex
 @software{loschnig_breachlab,
   author    = {Loschnig, John},
   title     = {BreachLab},
-  version   = {2.7.0},
+  version   = {2.7.1},
   year      = {2026},
   publisher = {speedbrain},
   license   = {Apache-2.0},
