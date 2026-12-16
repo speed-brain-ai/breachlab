@@ -173,12 +173,20 @@ For ML you can inject *overfitting, label leakage, class imbalance, drift or lab
 * Simulated deploy / destroy / rebuild with a timeline, or **run with Azure CLI** (requires `az login`). Run *Deploy → Check Azure connection…* first: it checks sign-in, subscription, permissions, resource providers and quota, and fills in the deployment settings. Deploy and destroy ask for confirmation in a native dialog.
 * Review SKUs, model versions and API versions before production use.
 
-## AI keys and the judge
+## AI keys, local AI and the judge
 
 Settings take an API key for Anthropic, OpenAI or Azure OpenAI, encrypted with Windows (DPAPI). The key is never written to project files or shown to the window.
 
+**Prompt caching** (Anthropic, on by default): the instructions of each agent and the earlier turns of a conversation are sent with `cache_control` (an explicit breakpoint after the system prompt, automatic caching for the conversation), so follow-up questions are faster and cached input costs a tenth or less. Choose 5 minutes or 1 hour in Settings; the settings show the cache share and the input cost of the session.
+
+**Local AI**: choose *Local AI* and enter the address of any OpenAI-compatible server on your PC or in your network: Ollama (`http://localhost:11434/v1`), LM Studio (`http://localhost:1234/v1`), vLLM, llama.cpp or LocalAI. **Load models** lists what the server offers. Nothing leaves your network. For good plans and drafts use a model of about 14B parameters or larger with a context window of at least 32k tokens (Ollama: `OLLAMA_CONTEXT_LENGTH=32768`).
+
 * **AI validate** (top bar): the LLM judges the map (pass/fail, findings, attack paths), the app animates the result and the verdict appears in the AI desk.
 * The architecture consultant and the project agent work through the AI desk (see above); without a key the consultant uses offline playbooks.
+
+## Company network and proxy
+
+**Settings → Network and proxy** makes BreachLab work behind a company proxy: Windows proxy settings (default, including PAC/WPAD), a PAC address, a manual proxy with exceptions, or no proxy. Every connection of the app uses it, and `git` and the Azure CLI started by BreachLab get it as `HTTPS_PROXY`. Windows sign-in at the proxy (Kerberos, NTLM) works by itself; a separate proxy user and password are stored encrypted. Company certificates for TLS inspection are trusted from the Windows certificate store. **Save and test connections** checks the AI provider, GitHub, Hugging Face and Azure in one go and explains failures.
 
 ## Export
 
@@ -284,13 +292,13 @@ Links in the demo (download, video, website) come from `web/demo.config.json`. S
 
 If you use BreachLab in your work, teaching, a publication or a workshop, please cite it. GitHub shows the same data under **Cite this repository** (from `CITATION.cff`).
 
-> Loschnig, J. (2026). *BreachLab* (Version 2.8.1) [Computer software]. speedbrain. https://github.com/speed-brain-ai/breachlab
+> Loschnig, J. (2026). *BreachLab* (Version 2.9.0) [Computer software]. speedbrain. https://github.com/speed-brain-ai/breachlab
 
 ```bibtex
 @software{loschnig_breachlab,
   author    = {Loschnig, John},
   title     = {BreachLab},
-  version   = {2.8.1},
+  version   = {2.9.0},
   year      = {2026},
   publisher = {speedbrain},
   license   = {Apache-2.0},

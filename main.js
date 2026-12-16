@@ -1,7 +1,7 @@
 // BreachLab (speedbrain) - Electron main process
 // Holds secrets (LLM API key, GitHub token) encrypted with the OS keychain (safeStorage),
 // makes all network calls, writes repositories and runs the Azure CLI on request.
-const { app, BrowserWindow, ipcMain, dialog, safeStorage, shell, Menu, nativeImage, screen, net } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, safeStorage, shell, Menu, nativeImage, screen, net, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { execFile, spawn } = require('child_process');
@@ -53,6 +53,8 @@ function dec(v) {
 const getKey = () => dec(readSettings().keyEnc);
 const getGithubToken = () => dec(readSettings().githubTokenEnc);
 const send = (ch, data) => { if (win && !win.isDestroyed()) win.webContents.send(ch, data); };
+// proxy (Windows settings, PAC, manual or none) for every connection of the app (network.js)
+const network = require('./network').register({ app, session, net, ipcMain, readSettings, writeSettings, enc, dec });
 // project folders: material, notes, whiteboards and the repository of every project (folders.js)
 const folders = require('./folders').register({ ipcMain, dialog, shell, app, readSettings, writeSettings, getWin: () => win, send });
 
@@ -147,7 +149,7 @@ function buildMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
-app.whenReady().then(createWindow);
+app.whenReady().then(async () => { try { await network.apply(); } catch (e) { console.warn('proxy:', e.message); } createWindow(); });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 
 // ---------- settings ----------
@@ -157,8 +159,10 @@ ipcMain.handle('settings:get', () => {
     provider: s.provider || 'anthropic', model: s.model || '',
     azureEndpoint: s.azureEndpoint || '', azureDeployment: s.azureDeployment || '', azureApiVersion: s.azureApiVersion || '2024-10-21',
     azureAuth: s.azureAuth === 'entra' ? 'entra' : 'key',
-    // hasKey: the AI features can call a model (API key stored, or Azure OpenAI with your az login)
-    hasKey: !!s.keyEnc || ((s.provider || 'anthropic') === 'azure' && s.azureAuth === 'entra'), hasApiKey: !!s.keyEnc, hasGithubToken: !!s.githubTokenEnc, githubOwner: s.githubOwner || '',
+    localUrl: s.localUrl || 'http://localhost:11434/v1', localDirect: s.localDirect !== false, hasLocalKey: !!s.localKeyEnc,
+    promptCache: s.promptCache !== false, promptCacheTtl: s.promptCacheTtl === '1h' ? '1h' : '5m',
+    // hasKey: the AI features can call a model (API key stored, Azure OpenAI with your az login, or a local model)
+    hasKey: !!s.keyEnc || ((s.provider || 'anthropic') === 'azure' && s.azureAuth === 'entra') || (s.provider === 'local' && !!(s.model || '').trim()), hasApiKey: !!s.keyEnc, hasGithubToken: !!s.githubTokenEnc, githubOwner: s.githubOwner || '',
     azSubscription: s.azSubscription || '', azResourceGroup: s.azResourceGroup || 'rg-sbsim-demo', azLocation: s.azLocation || 'germanywestcentral', azStack: s.azStack || 'stack-sbsim',
     iconFolder: s.iconFolder || '',
     notesToRepo: s.notesToRepo === true, semanticSearch: s.semanticSearch === true, uiZoom: s.uiZoom || 0,
@@ -172,8 +176,13 @@ const LANGS = ['en', 'de'];   // planned: pl, uk, zh
 const REPO_ID = /^[A-Za-z0-9][\w.-]{0,95}\/[\w.-]{1,95}$/;
 ipcMain.handle('settings:set', (_e, patch) => {
   const s = readSettings();
-  const { apiKey, githubToken, ...rest } = patch || {};
+  const { apiKey, githubToken, localKey, ...rest } = patch || {};
   const allowed = ['provider', 'model', 'azureEndpoint', 'azureDeployment', 'azureApiVersion', 'azureAuth', 'githubOwner', 'azSubscription', 'azResourceGroup', 'azLocation', 'azStack'];
+  if ('localUrl' in rest) { const u = String(rest.localUrl || '').trim().replace(/\/+$/, ''); if (u && !/^https?:\/\/[^\s]+$/i.test(u)) throw new Error('The address of the local model must start with http:// or https://'); s.localUrl = u; }
+  if ('localDirect' in rest) s.localDirect = rest.localDirect !== false;
+  if ('promptCache' in rest) { s.promptCache = rest.promptCache !== false; cacheRefused = false; }
+  if ('promptCacheTtl' in rest) s.promptCacheTtl = rest.promptCacheTtl === '1h' ? '1h' : '5m';
+  if (typeof localKey === 'string') { if (localKey === '') delete s.localKeyEnc; else s.localKeyEnc = enc(localKey); }
   for (const k of allowed) if (k in rest) s[k] = String(rest[k] || '');
   for (const k of ['notesToRepo', 'semanticSearch']) if (k in rest) s[k] = rest[k] === true;
   if ('theme' in rest && APPEARANCE.theme.includes(rest.theme)) s.theme = rest.theme;
@@ -304,7 +313,7 @@ async function getEmbedder() {
     T.env.cacheDir = path.join(app.getPath('userData'), 'models');
     T.env.allowLocalModels = false;
     // download through Chromium's network stack: uses the Windows proxy settings and certificate store
-    T.env.fetch = (url, opts) => net.fetch(String(url), opts);
+    T.env.fetch = (url, opts) => network.httpFetch(String(url), opts);
     const files = {};
     const load = repo => T.pipeline('feature-extraction', repo, {
       dtype: 'q8', device: 'cpu',
@@ -475,7 +484,7 @@ ipcMain.handle('repo:writeLocal', async (_e, { folder, parent, name, files, mess
 });
 
 async function gh(method, url, token, body) {
-  const res = await fetch('https://api.github.com' + url, { method, headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'speedbrain-cloud-simulator', 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  const res = await network.httpFetch('https://api.github.com' + url, { method, headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'speedbrain-cloud-simulator', 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
   const text = await res.text(); let data = null; try { data = text ? JSON.parse(text) : null; } catch { data = { message: text }; }
   return { status: res.status, ok: res.ok, data };
 }
@@ -503,7 +512,8 @@ ipcMain.handle('repo:github', async (_e, { name, description, private: priv, fil
     const has = await run('git', ['remote', 'get-url', 'origin'], { cwd: localPath });
     if (!has.ok) await run('git', ['remote', 'add', 'origin', remote], { cwd: localPath });
     const header = 'AUTHORIZATION: basic ' + Buffer.from('x-access-token:' + token).toString('base64');
-    const p = await run('git', ['-c', 'http.extraheader=' + header, 'push', '-u', 'origin', 'HEAD:main'], { cwd: localPath });
+    const viaProxy = isWin && network.envProxy() ? ['-c', 'http.sslBackend=schannel', '-c', 'http.schannelCheckRevoke=best-effort'] : [];
+    const p = await run('git', [...viaProxy, '-c', 'http.extraheader=' + header, 'push', '-u', 'origin', 'HEAD:main'], { cwd: localPath });
     if (p.ok) { log.push('Pushed local history to ' + remote); return { url, log }; }
     log.push('git push failed, uploading files through the API instead: ' + (p.stderr || '').split('\n').filter(l => !/AUTHORIZATION/i.test(l))[0]);
   }
@@ -725,24 +735,60 @@ ipcMain.handle('llm:chat', async (_e, { system, user, messages: history, maxToke
   }
 });
 function appendNote(history, note) { const h = (history || []).slice(); const i = h.length - 1; if (i >= 0 && h[i].role === 'user') h[i] = { role: 'user', content: String(h[i].content) + note }; return h; }
+// ---------- Anthropic prompt caching ----------
+// The system prompt (the instructions of an agent; context such as the map goes into the messages) gets an explicit
+// breakpoint with the TTL from Settings (5 minutes or 1 hour). The conversation uses automatic caching: the top-level
+// cache_control puts a breakpoint on the last block and moves it forward as the chat grows, so every turn reads the
+// earlier turns from the cache. Prompts shorter than the model's minimum (512-4096 tokens) run uncached without error.
+// A 1-hour entry comes before the 5-minute entries, as the API requires.
+let cacheRefused = false;               // the API refused cache_control once: ask without it for this run
+const usage = { requests: 0, input: 0, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0, output: 0, model: '', last: null };
+function anthropicBody(s, { system, messages, max }) {
+  const body = { model: s.model || 'claude-sonnet-5-5', max_tokens: max, messages };
+  const caching = s.promptCache !== false && !cacheRefused;
+  if (system) body.system = caching ? [{ type: 'text', text: String(system), cache_control: s.promptCacheTtl === '1h' ? { type: 'ephemeral', ttl: '1h' } : { type: 'ephemeral' } }] : String(system);
+  if (caching) body.cache_control = { type: 'ephemeral' };
+  return body;
+}
+function countUsage(model, u) {
+  if (!u) return;
+  const cc = u.cache_creation || {};
+  const w1h = Number(cc.ephemeral_1h_input_tokens) || 0;
+  const w5m = cc.ephemeral_5m_input_tokens != null ? Number(cc.ephemeral_5m_input_tokens) || 0 : Math.max(0, (Number(u.cache_creation_input_tokens) || 0) - w1h);
+  const last = { input: Number(u.input_tokens) || 0, cacheRead: Number(u.cache_read_input_tokens) || 0, cacheWrite5m: w5m, cacheWrite1h: w1h, output: Number(u.output_tokens) || 0, at: Date.now() };
+  usage.requests++; usage.model = model; usage.last = last;
+  for (const k of ['input', 'cacheRead', 'cacheWrite5m', 'cacheWrite1h', 'output']) usage[k] += last[k];
+}
+ipcMain.handle('llm:usage', () => Object.assign({}, usage, { cacheRefused }));
+
 async function llmCall({ system, user, history, maxTokens, imgs }) {
   const s = readSettings();
   const provider = s.provider || 'anthropic';
   const entra = provider === 'azure' && s.azureAuth === 'entra';
+  let max = Math.min(LLM_MAX_TOKENS, Math.max(64, Number(maxTokens) || 4000));
+  if (provider === 'local') return localCall(s, { system, user, history, max, imgs });
   const key = entra ? null : getKey();
   if (!key && !entra) throw new Error('No API key configured. Open Settings and add one.');
-  let max = Math.min(LLM_MAX_TOKENS, Math.max(64, Number(maxTokens) || 4000));
   let res, data;
   if (provider === 'anthropic') {
     // an answer cut off by the token budget is requested again with a larger budget (JSON must arrive complete)
     for (let attempt = 0; ; attempt++) {
-      res = await fetch('https://api.anthropic.com/v1/messages', {
+      const body = anthropicBody(s, { system, messages: withImages(chatMessages(history, user), imgs, 'anthropic'), max });
+      const send = b => network.httpFetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
-        body: JSON.stringify({ model: s.model || 'claude-sonnet-5-5', max_tokens: max, system, messages: withImages(chatMessages(history, user), imgs, 'anthropic') })
+        body: JSON.stringify(b)
       });
+      res = await send(body);
       data = await res.json();
+      // an API (or gateway) that does not know cache_control: once more without caching, and remember it
+      if (!res.ok && res.status === 400 && body.cache_control && /cache_control|cache control|ttl|Extra inputs/i.test(data?.error?.message || '')) {
+        cacheRefused = true;
+        res = await send(anthropicBody(s, { system, messages: body.messages, max }));
+        data = await res.json();
+      }
       if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
+      countUsage(body.model, data.usage);
       const text = (data.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n');
       if (data.stop_reason !== 'max_tokens' || attempt >= 2 || max >= LLM_MAX_TOKENS) return text;
       max = Math.min(LLM_MAX_TOKENS, max * 2);
@@ -750,15 +796,65 @@ async function llmCall({ system, user, history, maxTokens, imgs }) {
   }
   const messages = [{ role: 'system', content: system }, ...withImages(chatMessages(history, user), imgs, 'openai')];
   if (provider === 'openai') {
-    res = await fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, body: JSON.stringify({ model: s.model || 'gpt-4o', messages, response_format: { type: 'json_object' } }) });
+    res = await network.httpFetch('https://api.openai.com/v1/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, body: JSON.stringify({ model: s.model || 'gpt-4o', messages, response_format: { type: 'json_object' } }) });
   } else if (provider === 'azure') {
     if (!s.azureEndpoint || !s.azureDeployment) throw new Error('Azure OpenAI endpoint and deployment are required.');
     const base = s.azureEndpoint.replace(/\/+$/, '');
     const url = `${base}/openai/deployments/${encodeURIComponent(s.azureDeployment)}/chat/completions?api-version=${encodeURIComponent(s.azureApiVersion || '2024-10-21')}`;
     const auth = entra ? { authorization: 'Bearer ' + await azureToken() } : { 'api-key': key };
-    res = await fetch(url, { method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, auth), body: JSON.stringify({ messages, response_format: { type: 'json_object' } }) });
+    res = await network.httpFetch(url, { method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, auth), body: JSON.stringify({ messages, response_format: { type: 'json_object' } }) });
   } else throw new Error('Unknown provider ' + provider);
   data = await res.json();
   if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
   return data.choices?.[0]?.message?.content || '';
 }
+
+// ---------- local AI (OpenAI-compatible server: Ollama, LM Studio, vLLM, llama.cpp, LocalAI…) ----------
+// Called without the company proxy by default (localhost or a machine in the LAN). JSON mode is asked for;
+// servers that do not know it get the request again without it (src/llmjson.js reads the answer either way).
+const localBase = s => String(s.localUrl || 'http://localhost:11434/v1').replace(/\/+$/, '');
+const localKey = s => (s.localKeyEnc ? dec(s.localKeyEnc) : '');
+function localFetch(s, url, opts) { return (s.localDirect === false ? network.httpFetch : network.directFetch)(url, opts); }
+async function localCall(s, { system, user, history, max, imgs }) {
+  const model = String(s.model || '').trim();
+  if (!model) throw new Error('Choose the model of the local AI server in Settings (for example llama3.1:8b or qwen2.5:14b).');
+  const messages = [{ role: 'system', content: system }, ...withImages(chatMessages(history, user), imgs, 'openai')];
+  const headers = { 'content-type': 'application/json' };
+  if (localKey(s)) headers.authorization = 'Bearer ' + localKey(s);
+  const send = async json => {
+    const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 10 * 60 * 1000);
+    try {
+      const body = Object.assign({ model, messages, max_tokens: max, temperature: 0.2, stream: false }, json ? { response_format: { type: 'json_object' } } : {});
+      const res = await localFetch(s, localBase(s) + '/chat/completions', { method: 'POST', headers, body: JSON.stringify(body), signal: ctl.signal });
+      const text = await res.text();
+      let data = null; try { data = JSON.parse(text); } catch { /* not JSON */ }
+      return { res, data, text };
+    } catch (e) {
+      const hint = network.explain(e.message);
+      throw new Error(`The local AI server at ${localBase(s)} did not answer: ${e.name === 'AbortError' ? 'no answer within 10 minutes' : e.message}${hint ? ' ' + hint : ''}`);
+    } finally { clearTimeout(timer); }
+  };
+  let r = await send(true);
+  if (!r.res.ok && /response_format|json_object|json_schema|grammar/i.test(r.text)) r = await send(false);
+  if (!r.res.ok) {
+    const msg = (r.data && (r.data.error && (r.data.error.message || r.data.error))) || r.text.slice(0, 300) || `HTTP ${r.res.status}`;
+    throw new Error(r.res.status === 404 && /model/i.test(String(msg)) ? `The local server does not know the model "${model}". ${msg}` : String(msg));
+  }
+  return r.data?.choices?.[0]?.message?.content || '';
+}
+// the models the local server offers (OpenAI /models; Ollama also /api/tags)
+ipcMain.handle('llm:localModels', async (_e, o) => {
+  const s = Object.assign({}, readSettings(), o && o.url ? { localUrl: String(o.url) } : {}, o && 'direct' in o ? { localDirect: o.direct !== false } : {});
+  if (!/^https?:\/\//i.test(localBase(s))) throw new Error('The address of the local model must start with http:// or https://');
+  const headers = localKey(s) ? { authorization: 'Bearer ' + localKey(s) } : {};
+  const get = async url => { const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000); try { const r = await localFetch(s, url, { headers, signal: ctl.signal }); return r.ok ? r.json() : null; } finally { clearTimeout(t); } };
+  try {
+    const d = await get(localBase(s) + '/models');
+    let ids = (d && Array.isArray(d.data) ? d.data.map(m => m.id) : []).filter(Boolean);
+    if (!ids.length) { const t = await get(localBase(s).replace(/\/v1$/, '') + '/api/tags').catch(() => null); ids = (t && Array.isArray(t.models) ? t.models.map(m => m.name || m.model) : []).filter(Boolean); }
+    return { ok: true, models: Array.from(new Set(ids)).sort() };
+  } catch (e) {
+    const hint = network.explain(e.message);
+    return { ok: false, error: (e.name === 'AbortError' ? 'No answer within 8 seconds.' : e.message) + (hint ? ' ' + hint : '') };
+  }
+});

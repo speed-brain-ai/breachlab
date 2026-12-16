@@ -122,6 +122,19 @@ for (const at of [50, 300, 450, 700, 1100, s.length - 30, s.length - 3]) { const
   ok('encoding round trip', ['utf8', 'utf8bom', 'utf16le', 'utf16be', 'windows1252'].every(e => X.decodeText(X.encodeText('Grüße €', e)).text === 'Grüße €'));
   ok('kind of file', X.kindOf('x/Plan.Board.json') === 'whiteboard' && X.kindOf('a.MSG') === 'outlook' && X.kindOf('Dockerfile') === 'text');
   fs.rmSync(dir, { recursive: true, force: true });
+
+  // ---------- network.js: proxy address, Chromium rules, NO_PROXY for git and the Azure CLI ----------
+  const N = require(path.join(ROOT, 'network.js'));
+  ok('proxy address forms', N.normServer('proxy.company.com:8080') === 'proxy.company.com:8080' && N.normServer('http://proxy:3128/') === 'http://proxy:3128' && N.normServer('socks5://10.0.0.1:1080') === 'socks5://10.0.0.1:1080');
+  let thrown = ''; try { N.normServer('bob:pw@proxy:8080'); } catch (e) { thrown = e.message; }
+  ok('no credentials in the proxy address', /own fields/.test(thrown), thrown);
+  thrown = ''; try { N.normServer('proxy company'); } catch (e) { thrown = e.message; }
+  ok('invalid proxy address', /not valid/.test(thrown), thrown);
+  ok('manual proxy rules', JSON.stringify(N.electronConfig({ mode: 'manual', server: 'p:8080', bypass: '*.corp.com; 10.*' })) === JSON.stringify({ mode: 'fixed_servers', proxyRules: 'p:8080', proxyBypassRules: '<local>,*.corp.com,10.*' }));
+  ok('other modes', N.electronConfig({ mode: 'direct' }).mode === 'direct' && N.electronConfig({ mode: 'pac', pac: 'http://x/p.pac' }).pacScript === 'http://x/p.pac' && N.electronConfig({ mode: 'manual', server: '' }).mode === 'system' && N.electronConfig({ mode: 'system' }).mode === 'system');
+  r = N.noProxyList('*.company.com, 10.*, 192.168.*, gpu-box, <local>, .corp.net, http://intranet, *');
+  ok('NO_PROXY translation', r === 'localhost,127.0.0.1,::1,.company.com,10.0.0.0/8,192.168.0.0/16,gpu-box,.corp.net,intranet', r);
+
   console.log(fail ? `\n${fail} FAILED` : '\nALL PASSED');
   process.exit(fail ? 1 : 0);
 })();

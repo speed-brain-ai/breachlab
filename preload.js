@@ -40,6 +40,12 @@ contextBridge.exposeInMainWorld('host', {
   searchIndex: docs => call('search:index', docs),
   searchQuery: (query, hashes) => call('search:query', { query, hashes }),
   onSearchState: fn => ipcRenderer.on('search:state', (_e, s) => fn(s)),
+  // network (network.js) and local AI models
+  netGet: () => call('net:get'),
+  netSet: o => call('net:set', o),
+  netTest: targets => call('net:test', targets),
+  localModels: o => call('llm:localModels', o || {}),
+  llmUsage: () => call('llm:usage'),
   // project folders (folders.js)
   pf: {
     root: () => call('pf:root'),
