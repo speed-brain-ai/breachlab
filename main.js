@@ -105,6 +105,8 @@ function createWindow() {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
   win.loadFile(path.join(__dirname, 'src', 'index.html'));
+  // the second window (layer view) lives and dies with the main window
+  win.on('closed', () => { if (lxWin && !lxWin.isDestroyed()) lxWin.destroy(); lxWin = null; });
   win.webContents.on('did-finish-load', () => { applyZoom(readSettings().uiZoom || autoZoom(), false); setTimeout(closeSplash, 15000); });
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file://')) { e.preventDefault(); if (/^https:\/\//.test(url)) shell.openExternal(url); } });
@@ -118,13 +120,50 @@ function createWindow() {
   buildMenu();
 }
 
+// ---------- second window: a layer view on the second screen (dual screen, like DaVinci Resolve) ----------
+// The main window owns the model; the second window shows one ArchiMate / C4 layer (or the Azure map read-only)
+// and sends its edits back. Messages are relayed between the two windows as they are (layers.js <-> layerwin.js).
+let lxWin = null;
+function openLayerWindow() {
+  if (lxWin && !lxWin.isDestroyed()) { lxWin.show(); lxWin.focus(); return true; }
+  const iconPath = path.join(__dirname, 'build', 'icon.png');
+  const mainDisp = win && !win.isDestroyed() ? screen.getDisplayMatching(win.getBounds()) : screen.getPrimaryDisplay();
+  const other = screen.getAllDisplays().find(d => d.id !== mainDisp.id);
+  const a = (other || mainDisp).workArea;
+  const w = other ? a.width : Math.round(a.width * 0.6), h = other ? a.height : Math.round(a.height * 0.7);
+  lxWin = new BrowserWindow({
+    x: a.x + Math.round((a.width - w) / 2), y: a.y + Math.round((a.height - h) / 2), width: w, height: h, minWidth: 760, minHeight: 520,
+    backgroundColor: lightTheme() ? '#f3f4f6' : '#0b0b0c', title: `${RELEASE.productName} · Layers`,
+    icon: fs.existsSync(iconPath) ? nativeImage.createFromPath(iconPath) : undefined, show: false,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
+  });
+  lxWin.removeMenu();
+  lxWin.loadFile(path.join(__dirname, 'src', 'layerwin.html'));
+  lxWin.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  lxWin.webContents.on('will-navigate', e => e.preventDefault());
+  lxWin.webContents.on('did-finish-load', () => { if (win && !win.isDestroyed() && lxWin && !lxWin.isDestroyed()) lxWin.webContents.setZoomFactor(win.webContents.getZoomFactor()); });
+  lxWin.once('ready-to-show', () => { if (!lxWin || lxWin.isDestroyed()) return; if (other) lxWin.maximize(); lxWin.show(); });
+  lxWin.on('closed', () => { lxWin = null; send('lxwin:msg', { t: 'closed' }); });
+  return true;
+}
+ipcMain.handle('lxwin:open', () => openLayerWindow());
+ipcMain.handle('lxwin:close', () => { if (lxWin && !lxWin.isDestroyed()) lxWin.close(); return true; });
+ipcMain.handle('lxwin:isOpen', () => !!(lxWin && !lxWin.isDestroyed()));
+ipcMain.on('lxwin:send', (e, msg) => {
+  if (!msg || typeof msg !== 'object' || typeof msg.t !== 'string') return;
+  const fromMain = !!(win && !win.isDestroyed() && e.sender === win.webContents);
+  const fromSecond = !!(lxWin && !lxWin.isDestroyed() && e.sender === lxWin.webContents);
+  if (fromMain && lxWin && !lxWin.isDestroyed()) lxWin.webContents.send('lxwin:msg', msg);
+  else if (fromSecond) send('lxwin:msg', msg);
+});
+
 // German labels for the native menu (the renderer translates itself, see src/i18n.js)
 const MENU_DE = {
   File: 'Datei', 'New project…': 'Neues Projekt …', 'Projects…': 'Projekte …', 'Templates…': 'Vorlagen …', 'Import project file…': 'Projektdatei importieren …', 'Save project': 'Projekt speichern',
   'Save project as file…': 'Projekt als Datei speichern …', 'Close tab': 'Tab schließen', 'Repository (local / GitHub)…': 'Repository (lokal / GitHub) …', Export: 'Export',
   'PowerPoint presentation': 'PowerPoint-Präsentation', Mindmap: 'Mindmap', Infographic: 'Infografik', 'Map as PNG': 'Karte als PNG', 'Settings…': 'Einstellungen …', Quit: 'Beenden',
   View: 'Ansicht', 'Architecture level (arc42)': 'Architekturebene (arc42)', 'Logical level (map)': 'Logische Ebene (Karte)', 'Technical level': 'Technische Ebene', Topology: 'Topologie',
-  'Layered bottom-up': 'Schichten von unten nach oben', 'Level map on/off': 'Ebenenkarte ein/aus', 'Fit to screen': 'An Bildschirm anpassen', 'Organize view': 'Ansicht ordnen', 'Select all': 'Alles auswählen', 'Zoom in (UI)': 'Vergrößern (UI)', 'Zoom out (UI)': 'Verkleinern (UI)',
+  'Layered bottom-up': 'Schichten von unten nach oben', 'Level map on/off': 'Ebenenkarte ein/aus', 'Second window (layers)': 'Zweites Fenster (Ebenen)', 'Fit to screen': 'An Bildschirm anpassen', 'Organize view': 'Ansicht ordnen', 'Select all': 'Alles auswählen', 'Zoom in (UI)': 'Vergrößern (UI)', 'Zoom out (UI)': 'Verkleinern (UI)',
   'Actual size (UI)': 'Originalgröße (UI)', 'Search everything…': 'Alles durchsuchen …', 'Next tab': 'Nächster Tab', 'Previous tab': 'Vorheriger Tab', 'Full screen': 'Vollbild', 'Developer tools': 'Entwicklertools',
   Simulate: 'Simulieren', 'Security simulation': 'Sicherheitssimulation', 'Chaos: human error': 'Chaos: menschlicher Fehler', 'Order: GPU training instance': 'Bestellung: GPU-Trainingsinstanz',
   'Order: chatbot with company data': 'Bestellung: Chatbot mit Unternehmensdaten', 'Order: ML training + quality gates': 'Bestellung: ML-Training + Qualitätsschranken', 'Build-up presentation': 'Aufbau-Präsentation',
@@ -140,7 +179,7 @@ function buildMenu() {
   const item = (label, id, accel) => ({ label: L(label), click: act(id), accelerator: accel, registerAccelerator: false });
   const template = [
     { label: L('File'), submenu: [item('New project…', 'new'), item('Projects…', 'projects'), item('Templates…', 'templates', 'Ctrl+T'), item('Import project file…', 'open', 'Ctrl+O'), item('Save project', 'save', 'Ctrl+S'), item('Save project as file…', 'save-file'), { type: 'separator' }, { label: L('Project folder'), submenu: [item('Notepad and whiteboards', 'docs', 'Ctrl+E'), item('New note', 'note-new'), item('New whiteboard', 'board-new'), item('Add files to the project…', 'files-add'), item('Find in files', 'find-in-files', 'Ctrl+Shift+F'), { type: 'separator' }, item('Open project folder', 'folder-open')] }, { type: 'separator' }, item('Close tab', 'tab-close', 'Ctrl+W'), { type: 'separator' }, item('Repository (local / GitHub)…', 'repo'), { label: L('Export'), submenu: [item('PowerPoint presentation', 'export-pptx'), item('Mindmap', 'mindmap'), item('Infographic', 'infographic'), item('Map as PNG', 'export')] }, { type: 'separator' }, item('Settings…', 'settings'), { type: 'separator' }, { role: 'quit', label: L('Quit') }] },
-    { label: L('View'), submenu: [item('Architecture level (arc42)', 'level:architecture'), item('Logical level (map)', 'level:logical'), item('Technical level', 'level:technical'), { type: 'separator' }, item('Topology', 'view:topology'), item('Layered bottom-up', 'view:layered', 'L'), item('Level map on/off', 'levelmap', 'M'), item('Fit to screen', 'fit', 'F'), item('Organize view', 'organize', 'O'), item('Select all', 'select-all', 'Ctrl+A'), { type: 'separator' }, { label: L('Zoom in (UI)'), accelerator: 'CmdOrCtrl+=', click: () => zoomOp('in') }, { label: L('Zoom out (UI)'), accelerator: 'CmdOrCtrl+-', click: () => zoomOp('out') }, { label: L('Actual size (UI)'), accelerator: 'CmdOrCtrl+0', click: () => zoomOp('reset') }, { type: 'separator' }, item('Search everything…', 'search', 'Ctrl+K'), { type: 'separator' }, item('Next tab', 'tab-next', 'Ctrl+Tab'), item('Previous tab', 'tab-prev', 'Ctrl+Shift+Tab'), { type: 'separator' }, { role: 'togglefullscreen', label: L('Full screen') }, { role: 'toggleDevTools', label: L('Developer tools') }] },
+    { label: L('View'), submenu: [item('Architecture level (arc42)', 'level:architecture'), item('Logical level (map)', 'level:logical'), item('Technical level', 'level:technical'), { type: 'separator' }, item('Topology', 'view:topology'), item('Layered bottom-up', 'view:layered', 'L'), item('Level map on/off', 'levelmap', 'M'), item('Second window (layers)', 'lxwin'), item('Fit to screen', 'fit', 'F'), item('Organize view', 'organize', 'O'), item('Select all', 'select-all', 'Ctrl+A'), { type: 'separator' }, { label: L('Zoom in (UI)'), accelerator: 'CmdOrCtrl+=', click: () => zoomOp('in') }, { label: L('Zoom out (UI)'), accelerator: 'CmdOrCtrl+-', click: () => zoomOp('out') }, { label: L('Actual size (UI)'), accelerator: 'CmdOrCtrl+0', click: () => zoomOp('reset') }, { type: 'separator' }, item('Search everything…', 'search', 'Ctrl+K'), { type: 'separator' }, item('Next tab', 'tab-next', 'Ctrl+Tab'), item('Previous tab', 'tab-prev', 'Ctrl+Shift+Tab'), { type: 'separator' }, { role: 'togglefullscreen', label: L('Full screen') }, { role: 'toggleDevTools', label: L('Developer tools') }] },
     { label: L('Simulate'), submenu: [item('Security simulation', 'simulate'), item('Chaos: human error', 'chaos'), { type: 'separator' }, item('Order: GPU training instance', 'order-gpu'), item('Order: chatbot with company data', 'order-chatbot'), item('Order: ML training + quality gates', 'order-ml'), { type: 'separator' }, item('Build-up presentation', 'buildup')] },
     { label: L('Deploy'), submenu: [item('Check Azure connection…', 'azcheck'), { type: 'separator' }, item('Bicep and scripts', 'bicep'), item('Deploy (simulated)', 'deploy-sim'), item('Destroy (simulated)', 'destroy-sim'), item('Destroy + rebuild (simulated)', 'rebuild-sim'), { type: 'separator' }, item('Run with Azure CLI…', 'az-run')] },
     { label: L('AI'), submenu: [item('AI desk (chat)', 'agent', 'Ctrl+J'), item('Project agent…', 'project-agent'), { type: 'separator' }, item('Validate and judge the simulation', 'aivalidate'), item('AI consultant', 'advisor')] },
@@ -168,7 +207,8 @@ ipcMain.handle('settings:get', () => {
     notesToRepo: s.notesToRepo === true, semanticSearch: s.semanticSearch === true, uiZoom: s.uiZoom || 0,
     theme: APPEARANCE.theme.includes(s.theme) ? s.theme : 'dark', font: APPEARANCE.font.includes(s.font) ? s.font : 'plex',
     heading: s.heading === 'sans' ? 'sans' : 'serif', lang: LANGS.includes(s.lang) ? s.lang : 'en',
-    embedModel: embRepo(s.embedModel), projectsRoot: folders.root()
+    embedModel: embRepo(s.embedModel), projectsRoot: folders.root(),
+    voiceInput: s.voiceInput === true, sttModel: sttRepo(s.sttModel), sttLanguage: STT_LANGS.includes(s.sttLanguage) ? s.sttLanguage : 'auto', sttAutoSend: s.sttAutoSend === true
   };
 });
 const APPEARANCE = { theme: ['dark', 'light', 'glass', 'present'], font: ['plex', 'inter', 'source', 'atkinson', 'segoe', 'system'] };
@@ -184,7 +224,9 @@ ipcMain.handle('settings:set', (_e, patch) => {
   if ('promptCacheTtl' in rest) s.promptCacheTtl = rest.promptCacheTtl === '1h' ? '1h' : '5m';
   if (typeof localKey === 'string') { if (localKey === '') delete s.localKeyEnc; else s.localKeyEnc = enc(localKey); }
   for (const k of allowed) if (k in rest) s[k] = String(rest[k] || '');
-  for (const k of ['notesToRepo', 'semanticSearch']) if (k in rest) s[k] = rest[k] === true;
+  for (const k of ['notesToRepo', 'semanticSearch', 'voiceInput', 'sttAutoSend']) if (k in rest) s[k] = rest[k] === true;
+  if ('sttModel' in rest && STT_MODELS[rest.sttModel]) s.sttModel = rest.sttModel;
+  if ('sttLanguage' in rest && STT_LANGS.includes(rest.sttLanguage)) s.sttLanguage = rest.sttLanguage;
   if ('theme' in rest && APPEARANCE.theme.includes(rest.theme)) s.theme = rest.theme;
   if ('font' in rest && APPEARANCE.font.includes(rest.font)) s.font = rest.font;
   if ('heading' in rest) s.heading = rest.heading === 'sans' ? 'sans' : 'serif';
@@ -354,6 +396,115 @@ async function embedTexts(texts) {
   }
   return out;
 }
+// ---------- code level: scan a repository (local folder or git URL) for Python and JavaScript / TypeScript ----------
+const codescan = require('./codescan');
+const GIT_URL = /^(https:\/\/[\w.-]+(:\d+)?\/[\w.~%+@\/-]+|git@[\w.-]+:[\w.~%+\/-]+)$/;
+ipcMain.handle('code:scan', async (_e, o) => {
+  o = o || {};
+  const langs = (Array.isArray(o.langs) ? o.langs : []).filter(l => ['python', 'js'].includes(l));
+  if (!langs.length) throw new Error('Choose at least one language.');
+  let root, webBase = '', branch = '';
+  if (o.source === 'git') {
+    const url = String(o.url || '').trim(), br = String(o.branch || '').trim();
+    if (!GIT_URL.test(url)) throw new Error('Enter the https:// (or git@) address of the repository.');
+    if (br && !/^[\w.\/-]{1,100}$/.test(br)) throw new Error('The branch name is not valid.');
+    if (!(await run('git', ['--version'])).ok) throw new Error('Git is not installed on this computer; it is needed to clone the repository. Alternatively clone it yourself and choose the local folder.');
+    const dir = path.join(app.getPath('userData'), 'code', require('crypto').createHash('sha1').update(url + '#' + br).digest('hex').slice(0, 12));
+    fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(path.dirname(dir), { recursive: true });
+    const tls = isWin && network.envProxy() ? ['-c', 'http.sslBackend=schannel', '-c', 'http.schannelCheckRevoke=best-effort'] : [];
+    const c = await run('git', tls.concat(['clone', '--depth', '1', '--single-branch'], br ? ['--branch', br] : [], ['--', url, dir]), { env: Object.assign({}, process.env, { GIT_TERMINAL_PROMPT: '0' }), timeout: 240000 });
+    if (!c.ok) throw new Error('git clone failed: ' + ((c.stderr || c.stdout || '').trim().split('\n').filter(l => !/password|token/i.test(l)).slice(-2).join(' ') || 'unknown error') + (/terminal prompts disabled|Authentication/i.test(c.stderr) ? ' (a private repository needs your Git credentials; sign in with Git once, or clone it yourself and choose the folder).' : ''));
+    const b = await run('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: dir });
+    branch = b.ok ? b.stdout.trim() : (br || 'main'); webBase = codescan.webBaseOf(url); root = dir;
+  } else {
+    root = String(o.path || '');
+    if (!root || !path.isAbsolute(root) || !fs.existsSync(root) || !fs.statSync(root).isDirectory()) throw new Error('Choose an existing folder.');
+    const rem = await run('git', ['remote', 'get-url', 'origin'], { cwd: root }); if (rem.ok) webBase = codescan.webBaseOf(rem.stdout);
+    const b = await run('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: root }); branch = b.ok ? b.stdout.trim() : 'main';
+  }
+  const r = codescan.scan(root, { langs, subdir: o.subdir });
+  return Object.assign(r, { webBase, branch, source: o.source === 'git' ? String(o.url) : root });
+});
+
+// ---------- voice input (Whisper, local, speech to text only) ----------
+// The microphone is recorded in the window (16 kHz mono) and transcribed here with Whisper via transformers.js on the CPU.
+// Multilingual; the model is downloaded once (Settings > Voice input) into the data folder, nothing leaves the computer.
+const STT_MODELS = {
+  'Xenova/whisper-base': { name: 'Whisper base', mb: 80, dtypes: ['q8', 'fp32'] },
+  'Xenova/whisper-small': { name: 'Whisper small', mb: 250, dtypes: ['q8', 'fp32'] },
+  'onnx-community/whisper-large-v3-turbo': { name: 'Whisper large-v3 turbo', mb: 1000, dtypes: ['q8', 'q4', 'fp16'] }
+};
+const STT_LANGS = ['auto', 'de', 'en', 'uk', 'pl', 'fr', 'es', 'it', 'nl', 'pt', 'ru', 'tr', 'zh', 'ja', 'cs', 'sv', 'da', 'fi', 'hu', 'ro'];
+const sttRepo = v => (STT_MODELS[v] ? v : 'Xenova/whisper-base');
+const modelsDir = () => path.join(app.getPath('userData'), 'models');
+let stt = null, sttLoading = null, sttLoadedRepo = null;
+const sttState = { state: 'off', message: '', progress: 0 };
+function setSttState(state, message, progress) { Object.assign(sttState, { state, message: message || '', progress: progress || 0 }); send('stt:state', sttState); }
+const sttCached = repo => fs.existsSync(path.join(modelsDir(), ...repo.split('/'), 'config.json'));
+async function getStt() {
+  const repo = sttRepo(readSettings().sttModel);
+  if (stt && sttLoadedRepo === repo) return stt;
+  if (sttLoading) return sttLoading;
+  if (stt && sttLoadedRepo !== repo) { try { await stt.dispose(); } catch { /* ignore */ } stt = null; }
+  const info = STT_MODELS[repo];
+  sttLoading = (async () => {
+    setSttState('loading', sttCached(repo) ? `Loading ${info.name}…` : `Downloading ${info.name} (first time: about ${info.mb} MB)…`, 0);
+    const T = loadTransformers();
+    T.env.cacheDir = modelsDir();
+    T.env.allowLocalModels = false;
+    T.env.fetch = (url, opts) => network.httpFetch(String(url), opts);
+    const files = {};
+    const load = dtype => T.pipeline('automatic-speech-recognition', repo, {
+      dtype, device: 'cpu',
+      progress_callback: p => {
+        if (p && p.status === 'progress' && p.total) {
+          files[p.file] = [p.loaded || 0, p.total];
+          const all = Object.values(files), done = all.reduce((a, f) => a + f[0], 0), tot = all.reduce((a, f) => a + f[1], 0);
+          setSttState('loading', `Downloading ${info.name}: ${(done / 1e6).toFixed(0)} / ${(tot / 1e6).toFixed(0)} MB`, tot ? done / tot : 0);
+        }
+      }
+    });
+    let asr = null, lastErr = null;
+    // not every conversion has every precision: take the first one that exists
+    for (const dt of info.dtypes) {
+      try { asr = await load(dt); break; } catch (e) { lastErr = e; if (isNetErr(e)) throw e; Object.keys(files).forEach(k => delete files[k]); }
+    }
+    if (!asr) throw lastErr || new Error('The speech model could not be loaded.');
+    stt = asr; sttLoadedRepo = repo;
+    setSttState('ready', `${info.name} ready`, 1);
+    return asr;
+  })();
+  try { return await sttLoading; } catch (e) {
+    const msg = isNetErr(e) ? `Could not download ${info.name} from huggingface.co. Check the internet connection (or proxy) and try again.` : String(e.message || e);
+    setSttState('error', msg); throw new Error(msg);
+  } finally { sttLoading = null; }
+}
+ipcMain.handle('stt:status', () => { const s = readSettings(), repo = sttRepo(s.sttModel); return { ...sttState, model: repo, downloaded: sttCached(repo), enabled: s.voiceInput === true, models: Object.entries(STT_MODELS).map(([id, m]) => ({ id, name: m.name, mb: m.mb, downloaded: sttCached(id) })) }; });
+ipcMain.handle('stt:prepare', async () => { await getStt(); return { ...sttState, downloaded: true }; });
+ipcMain.handle('stt:remove', async () => {
+  const repo = sttRepo(readSettings().sttModel);
+  if (sttLoadedRepo === repo && stt) { try { await stt.dispose(); } catch { /* ignore */ } stt = null; sttLoadedRepo = null; }
+  const dir = path.join(modelsDir(), ...repo.split('/'));
+  if (path.resolve(dir).startsWith(path.resolve(modelsDir()) + path.sep)) fs.rmSync(dir, { recursive: true, force: true });
+  setSttState('off', 'Model removed');
+  return { ...sttState, downloaded: false };
+});
+// audio: Float32Array, 16 kHz mono, at most a few minutes
+ipcMain.handle('stt:transcribe', async (_e, arg) => {
+  const raw = arg && arg.audio;
+  const audio = raw instanceof Float32Array ? raw : new Float32Array(raw || []);
+  if (audio.length < 1600) return { text: '' };
+  if (audio.length > 16000 * 300) throw new Error('The recording is too long (more than 5 minutes).');
+  const asr = await getStt();
+  const s = readSettings();
+  const lang = STT_LANGS.includes(arg.language) ? arg.language : (STT_LANGS.includes(s.sttLanguage) ? s.sttLanguage : 'auto');
+  setSttState('busy', 'Transcribing…', 1);
+  try {
+    const out = await asr(audio, Object.assign({ task: 'transcribe', chunk_length_s: 30, stride_length_s: 5 }, lang !== 'auto' ? { language: lang } : {}));
+    return { text: String((Array.isArray(out) ? out.map(o => o.text).join(' ') : out.text) || '').trim() };
+  } finally { setSttState('ready', `${STT_MODELS[sttLoadedRepo || sttRepo(s.sttModel)].name} ready`, 1); }
+});
+
 // cache key: the mirror holds the same weights, so vectors stay valid whichever copy was downloaded
 const hashText = t => crypto.createHash('sha1').update(FALLBACK_EMB_MODEL + '\n' + t).digest('hex').slice(0, 20);
 let indexing = false;

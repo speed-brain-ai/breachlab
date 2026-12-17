@@ -8,6 +8,9 @@
   const K = window.Knowledge;
   const bus = window.SB.bus;
   const LEVELS = ['architecture', 'logical', 'technical'];
+  // with an ArchiMate or C4 project the layers (lx:...) sit between the arc42 document and the Azure map (layers.js)
+  const allLevels = () => (window.SB.layers ? ['architecture'].concat(window.SB.layers.levels(), ['logical', 'technical']) : LEVELS);
+  const levelName = l => (NAMES[l] || (window.SB.layers && window.SB.layers.names(l) ? window.SB.layers.names(l).name : l));
   const NAMES = { architecture: 'Architecture (arc42)', logical: 'Logical (map)', technical: 'Technical (services)' };
   let focus = { blockId: null, nodeId: null, techTab: 'workflow', wf: null };
   let mapOn = false;
@@ -34,20 +37,22 @@
   // ------------------------------------------------------------------ navigation
   async function go(level, opts) {
     opts = opts || {};
-    if (!LEVELS.includes(level)) return;
+    if (!allLevels().includes(level)) return;
     const from = S.level;
+    const isLx = level.startsWith('lx:');
     if (from === 'logical' && level !== 'logical') { core.stopAnimations(); }
     S.level = level;
     $$('#levelSeg button').forEach(b => b.classList.toggle('on', b.dataset.level === level));
     $('#viewSeg').classList.toggle('disabled', level !== 'logical');
-    const deeper = LEVELS.indexOf(level) > LEVELS.indexOf(from);
+    const deeper = allLevels().indexOf(level) > allLevels().indexOf(from);
     const anim = deeper ? 'drill-in' : 'drill-out';
     $('#canvas').classList.toggle('hidden', level !== 'logical');
     $('#zoomCtl').style.display = level === 'logical' ? '' : 'none';
     $('#scenarioCard').style.display = level === 'logical' ? '' : 'none';
     $('#archView').classList.toggle('hidden', level !== 'architecture');
     $('#techView').classList.toggle('hidden', level !== 'technical');
-    const target = level === 'architecture' ? $('#archView') : level === 'technical' ? $('#techView') : $('#canvas');
+    if (window.SB.layers) { if (isLx) window.SB.layers.show(level.slice(3)); else window.SB.layers.hide(); }
+    const target = level === 'architecture' ? $('#archView') : level === 'technical' ? $('#techView') : isLx ? $('#lxView') : $('#canvas');
     if (level === 'architecture') renderArch();
     if (level === 'technical') renderTech();
     target.classList.remove('drill-in', 'drill-out'); void target.offsetWidth; target.classList.add(anim);
@@ -106,7 +111,9 @@
     const T = x => esc(window.SB.i18n ? window.SB.i18n.t(x) : x);
     parts.push(S.level === 'architecture' ? `<b>${T('Architecture')}</b>` : `<span>${T('Architecture')}</span>`);
     if (b) parts.push(`<span data-noi18n>${esc(b.title)}</span>`);
-    parts.push(S.level === 'logical' ? `<b>${T('Logical')}</b>` : `<span>${T('Logical')}</span>`);
+    if (window.SB.layers) window.SB.layers.levels().forEach(l => { const nm = window.SB.layers.names(l).short; parts.push(S.level === l ? `<b>${T(nm)}</b>` : `<span>${T(nm)}</span>`); });
+    const lgName = window.SB.layers && window.SB.layers.notation() !== 'none' ? window.SB.notation.LOGICAL[window.SB.layers.notation()].short : 'Logical';
+    parts.push(S.level === 'logical' ? `<b>${T(lgName)}</b>` : `<span>${T(lgName)}</span>`);
     if (n) parts.push(`<span data-noi18n>${esc(n.label)}</span>`);
     parts.push(S.level === 'technical' ? `<b>${T('Technical')}</b>` : `<span>${T('Technical')}</span>`);
     $('#crumbs').innerHTML = parts.join(' › ');
@@ -466,34 +473,48 @@
     $('#stage').classList.toggle('map-on', mapOn);
     $('#mapBtn').classList.toggle('on', mapOn);
     if (!mapOn) return;
-    const W = 280, H = 236;
-    const plane = (i, lvl) => {
-      const y = 18 + i * 70, on = S.level === lvl;
+    const lv = allLevels();
+    const gap = lv.length <= 3 ? 70 : Math.max(30, Math.round(150 / (lv.length - 1)));
+    const yOf = l => 18 + lv.indexOf(l) * gap;
+    const W = 280, H = yOf(lv[lv.length - 1]) + 58;
+    const plane = lvl => {
+      const i = lv.indexOf(lvl), y = yOf(lvl), on = S.level === lvl;
       const pts = `${30},${y + 22} ${150},${y} ${270},${y + 22} ${150},${y + 44}`;
       return `<g class="plane" data-plane="${lvl}"><polygon points="${pts}" fill="${on ? 'rgba(42,216,202,.16)' : 'rgba(255,255,255,.03)'}" stroke="${on ? '#2ad8ca' : '#3a3c42'}" stroke-width="${on ? 2 : 1.2}"/><text x="10" y="${y + 26}" font-size="11" fill="${on ? '#2ad8ca' : '#8e9198'}" text-anchor="start">${i + 1}</text></g>`;
     };
-    let s = plane(0, 'architecture') + plane(1, 'logical') + plane(2, 'technical');
+    let s = lv.map(plane).join('');
     // building blocks on the architecture plane
     const bl = blocks().slice(0, 8);
-    bl.forEach((b, i) => { const x = 82 + i * 18, y = 36 - (i % 2) * 5; s += `<rect x="${x}" y="${y}" width="13" height="8" rx="1.5" fill="${focus.blockId === b.id ? '#ffa94d' : '#7fa3e6'}" opacity=".9" pointer-events="none"/>`; });
-    // minimap of the logical canvas on the middle plane
+    bl.forEach((b, i) => { const x = 82 + i * 18, y = yOf('architecture') + 18 - (i % 2) * 5; s += `<rect x="${x}" y="${y}" width="13" height="8" rx="1.5" fill="${focus.blockId === b.id ? '#ffa94d' : '#7fa3e6'}" opacity=".9" pointer-events="none"/>`; });
+    // elements of the ArchiMate / C4 layers on their planes
+    lv.filter(l => l.startsWith('lx:')).forEach(l => {
+      const L = window.SB.layers.names(l), els = ((S.model.lx && S.model.lx.nodes) || []).filter(n => 'lx:' + n.layer === l).slice(0, 14);
+      els.forEach((n, i) => { s += `<rect x="${88 + (i % 7) * 18}" y="${yOf(l) + 14 + Math.floor(i / 7) * 10 - (i % 2) * 3}" width="12" height="7" rx="1.5" fill="${L.color}" opacity=".85" pointer-events="none"/>`; });
+    });
+    // minimap of the logical canvas on its plane
     const ns = S.model.nodes;
     if (ns.length) {
       const xs = ns.map(n => n.x), ys = ns.map(n => n.y);
       const minx = Math.min(...xs), maxx = Math.max(...xs), miny = Math.min(...ys), maxy = Math.max(...ys);
       ns.forEach(n => {
         const u = (n.x - minx) / ((maxx - minx) || 1), v = (n.y - miny) / ((maxy - miny) || 1);
-        const px = 150 + (u - v) * 102, py = 88 + 3 + (u + v) * 19;
+        const px = 150 + (u - v) * 102, py = yOf('logical') + 3 + (u + v) * 19;
         const f = focus.nodeId === n.id;
         s += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${f ? 3.6 : 1.8}" fill="${f ? '#ffa94d' : C.CATEGORIES[core.compOf(n).cat].color}" pointer-events="none"/>`;
       });
     }
     const n = focus.nodeId && core.nodeById(focus.nodeId);
-    if (n) s += `<line x1="150" x2="150" y1="40" y2="180" stroke="#ffa94d" stroke-dasharray="3 3" pointer-events="none"/><text x="150" y="${18 + 140 + 26}" text-anchor="middle" font-size="11" fill="#ffa94d" pointer-events="none">${esc(n.label.length > 26 ? n.label.slice(0, 25) + '…' : n.label)}</text>`;
+    if (n) s += `<line x1="150" x2="150" y1="${yOf('architecture') + 22}" y2="${yOf('technical') + 22}" stroke="#ffa94d" stroke-dasharray="3 3" pointer-events="none"/><text x="150" y="${yOf('technical') + 26}" text-anchor="middle" font-size="11" fill="#ffa94d" pointer-events="none">${esc(n.label.length > 26 ? n.label.slice(0, 25) + '…' : n.label)}</text>`;
     const b = focus.blockId && blocks().find(x => x.id === focus.blockId);
+    const legend = lv.map((l, i) => {
+      if (l === 'architecture') return `${i + 1} ${esc(NAMES.architecture)}${b ? ': <b style="color:#ffa94d">' + esc(b.title) + '</b>' : ''}`;
+      if (l === 'logical') return `${i + 1} ${esc(NAMES.logical)} · ${S.model.nodes.length} components`;
+      if (l === 'technical') return `${i + 1} ${esc(NAMES.technical)}${n ? ': <b style="color:#ffa94d">' + esc(n.label) + '</b>' : ''}`;
+      return `${i + 1} ${esc(levelName(l))}`;
+    }).join('<br>');
     el.innerHTML = `<div class="lm-head"><span>Level map</span><button class="icon" id="lmClose" title="Hide (M)">✕</button></div>
       <svg viewBox="0 0 ${W} ${H}" width="100%">${s}</svg>
-      <div class="muted" style="font-size:11px;line-height:1.5">1 ${esc(NAMES.architecture)}${b ? ': <b style="color:#ffa94d">' + esc(b.title) + '</b>' : ''}<br>2 ${esc(NAMES.logical)} · ${S.model.nodes.length} components<br>3 ${esc(NAMES.technical)}${n ? ': <b style="color:#ffa94d">' + esc(n.label) + '</b>' : ''}<br>Click a plane to switch level.</div>`;
+      <div class="muted" style="font-size:11px;line-height:1.5">${legend}<br>Click a plane to switch level.</div>`;
     el.querySelectorAll('[data-plane]').forEach(p => p.onclick = () => go(p.dataset.plane));
     $('#lmClose').onclick = () => { mapOn = false; drawMap(); };
   }
@@ -502,5 +523,5 @@
   core.ACTIONS.levelmap = () => { mapOn = !mapOn; try { localStorage.setItem('sbsim.map', mapOn ? '1' : '0'); } catch (e) { /* ignore */ } drawMap(); };
   try { mapOn = localStorage.getItem('sbsim.map') === '1'; } catch (e) { /* ignore */ }
 
-  window.SB.levels = { go, renderArch, renderTech, chapterStatus, requiredOf, chaptersDialog, SECTIONS, REQUIRED_DEFAULT, blocks, blockOfNode, focus, drawMap, focusNode, focusBlock, contextDiagram, stakeholderGrid, setMap: v => { mapOn = v; drawMap(); } };
+  window.SB.levels = { allLevels, levelName, go, renderArch, renderTech, chapterStatus, requiredOf, chaptersDialog, SECTIONS, REQUIRED_DEFAULT, blocks, blockOfNode, focus, drawMap, focusNode, focusBlock, contextDiagram, stakeholderGrid, setMap: v => { mapOn = v; drawMap(); } };
 })();

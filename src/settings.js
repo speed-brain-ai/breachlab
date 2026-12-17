@@ -70,7 +70,7 @@
   }
 
   // ------------------------------------------------------------------ dialog
-  const SECTIONS = [['ai', 'AI and agent'], ['net', 'Network and proxy'], ['look', 'Appearance and language'], ['int', 'Integrations'], ['data', 'Search and data']];
+  const SECTIONS = [['ai', 'AI and agent'], ['voice', 'Voice input'], ['net', 'Network and proxy'], ['look', 'Appearance and language'], ['int', 'Integrations'], ['data', 'Search and data']];
   async function open(section) {
     const s = await window.host.getSettings();
     const saved = { theme: s.theme, font: s.font, heading: s.heading, lang: s.lang };
@@ -108,6 +108,17 @@
         <div class="field" id="s-keyfield"><label>API key ${s.hasApiKey ? '<span class="key-chip">stored · encrypted</span>' : '<span class="key-chip none">no key stored</span>'}</label>
           <div class="row" style="margin:0"><input id="s-key" type="password" placeholder="${s.hasApiKey ? 'Paste a new key to replace the stored one' : 'Paste your key'}" autocomplete="off">${s.hasApiKey ? '<button id="s-clear" class="danger">Remove key</button>' : ''}</div></div>
         <div class="muted">Keys are encrypted with Windows (DPAPI via Electron safeStorage), used only by the app's main process and never written to project files.</div>
+      </section>
+
+      <section data-sec-body="voice">
+        <div class="section-title">Voice input (speech to text)</div>
+        <div class="muted" style="margin-bottom:8px;line-height:1.5">Talk to the AI desk and the project agent instead of typing: the microphone button next to the input (or Ctrl+M) records, Whisper turns it into text locally on this computer. Nothing is spoken back. The model is downloaded once from Hugging Face.</div>
+        <label class="check"><input id="s-voice" type="checkbox" ${s.voiceInput ? 'checked' : ''}> Show the microphone button in the chat inputs</label>
+        <div class="grid2" style="margin-top:8px"><div class="field"><label>Speech model (multilingual)</label><select id="s-sttmodel"><option value="Xenova/whisper-base">Whisper base · about 80 MB · fast</option><option value="Xenova/whisper-small">Whisper small · about 250 MB · more accurate</option><option value="onnx-community/whisper-large-v3-turbo">Whisper large-v3 turbo · about 1 GB · best, slower</option></select></div>
+        <div class="field"><label>Language</label><select id="s-sttlang"><option value="auto">Detect automatically</option><option value="de">Deutsch</option><option value="en">English</option><option value="uk">Українська</option><option value="pl">Polski</option><option value="fr">Français</option><option value="es">Español</option><option value="it">Italiano</option><option value="nl">Nederlands</option><option value="pt">Português</option><option value="ru">Русский</option><option value="tr">Türkçe</option><option value="zh">中文</option><option value="ja">日本語</option><option value="cs">Čeština</option><option value="sv">Svenska</option><option value="da">Dansk</option><option value="fi">Suomi</option><option value="hu">Magyar</option><option value="ro">Română</option></select></div></div>
+        <label class="check"><input id="s-sttsend" type="checkbox" ${s.sttAutoSend ? 'checked' : ''}> Send the message right after speaking (otherwise the text waits in the input for a check)</label>
+        <div class="row" style="align-items:center;margin-top:10px"><button id="s-sttprep">Download / load model now</button><button id="s-sttdel">Remove model</button><span class="muted" id="s-sttstate">–</span></div>
+        <div class="muted" style="margin-top:8px;line-height:1.5">Whisper is MIT-licensed (OpenAI); the ONNX conversions come from the Transformers.js community. If Windows blocks the microphone: Settings › Privacy & security › Microphone › allow desktop apps.</div>
       </section>
 
       <section data-sec-body="net">
@@ -270,6 +281,20 @@
     $('#s-zoom').addEventListener('change', async () => { const f = await window.SB.host.uiZoom(Number($('#s-zoom').value) / 100); $('#s-zoom').value = Math.round(f * 100); zv(); });
     $('#s-zoomauto').onclick = async () => { const f = await window.SB.host.uiZoom('reset'); $('#s-zoom').value = Math.round(f * 100); zv(); };
 
+    // voice input
+    $('#s-sttmodel').value = s.sttModel || 'Xenova/whisper-base'; $('#s-sttlang').value = s.sttLanguage || 'auto';
+    const stt = window.host.stt;
+    const sttLine = st => { const el = $('#s-sttstate'); if (el && st) el.textContent = `${st.state}${st.message ? ': ' + st.message : ''}${st.downloaded != null && st.state === 'off' ? (st.downloaded ? ' · downloaded' : ' · not downloaded') : ''}`; };
+    if (!stt) { ['#s-voice', '#s-sttmodel', '#s-sttlang', '#s-sttsend', '#s-sttprep', '#s-sttdel'].forEach(x => { $(x).disabled = true; }); $('#s-sttstate').textContent = 'Voice input needs the desktop app.'; }
+    else {
+      stt.status().then(sttLine).catch(() => {});
+      stt.onState(sttLine);
+      const pick = async () => { await window.host.setSettings({ sttModel: $('#s-sttmodel').value }); sttLine(await stt.status()); };
+      $('#s-sttmodel').onchange = pick;
+      $('#s-sttprep').onclick = async () => { $('#s-sttprep').disabled = true; await pick(); try { sttLine(await stt.prepare()); } catch (e) { sttLine({ state: 'error', message: e.message }); } $('#s-sttprep').disabled = false; };
+      $('#s-sttdel').onclick = async () => { await pick(); if (!confirm('Remove the downloaded speech model from this computer? It is downloaded again the next time you use voice input.')) return; try { sttLine(await stt.remove()); } catch (e) { sttLine({ state: 'error', message: e.message }); } };
+    }
+
     // search and data
     const semLine = st => { const el = $('#s-semstate'); if (el && st) el.textContent = `${st.state}${st.message ? ': ' + st.message : ''}${st.cached != null ? ` · ${st.cached} cached vectors` : ''}`; };
     window.SB.host.searchStatus().then(semLine).catch(() => {});
@@ -329,7 +354,7 @@
       look = Object.assign(look, { font: $('#s-font').value, heading: $('#s-heading').value });
       unsaved = null;
       if (netOk) { try { await window.host.netSet(netCollect()); } catch (e) { toast(e.message, 'err'); open('net'); return; } }
-      await window.host.setSettings(Object.assign(collect(), { notesToRepo: $('#s-notesrepo').checked, semanticSearch: $('#s-semantic').checked, theme: look.theme || 'dark', font: look.font, heading: look.heading, lang }));
+      await window.host.setSettings(Object.assign(collect(), { voiceInput: $('#s-voice').checked, sttModel: $('#s-sttmodel').value, sttLanguage: $('#s-sttlang').value, sttAutoSend: $('#s-sttsend').checked, notesToRepo: $('#s-notesrepo').checked, semanticSearch: $('#s-semantic').checked, theme: look.theme || 'dark', font: look.font, heading: look.heading, lang }));
       applyAppearance(Object.assign({}, look, { lang }));
       core.closeModal(); refreshChip();
       SB.bus.emit('settings:changed');

@@ -4,7 +4,7 @@
 //   npx electron tests/electron_smoke.js                 (Linux CI: xvfb-run -a npx electron --no-sandbox tests/electron_smoke.js)
 //   SMOKE_LANG=de npx electron tests/electron_smoke.js   German UI
 'use strict';
-const { app, Menu } = require('electron');
+const { app, Menu, BrowserWindow } = require('electron');
 const fs = require('fs'), os = require('os'), path = require('path');
 
 const ROOT = process.env.SMOKE_ROOT || path.join(__dirname, '..');   // SMOKE_ROOT: test a packaged app.asar
@@ -110,6 +110,35 @@ app.on('browser-window-created', (_e, w) => {
       await js("window.SB.core.runAct('simulate')");
       for (let i = 0; i < 60 && !(await js('window.SB.core.S.simulated === true && !window.SB.core.S.busy')); i++) await sleep(500);
       check('security simulation', await js('(window.SB.core.S.findings || []).length > 0'));
+      // ArchiMate layers above the map and the second window (dual screen)
+      await js("window.SB.layers.setNotation('archimate')"); await sleep(300);
+      await js("window.SB.levels.go('lx:am-business')"); await sleep(300);
+      await js("window.SB.layers.canvas.addElement('am-bprocess', 0, 0)"); await sleep(200);
+      check('ArchiMate business layer', await js("window.SB.core.S.level === 'lx:am-business' && window.SB.core.S.model.lx.nodes.length === 1"));
+      await js("window.SB.layers.openSecond()");
+      let w2 = null;
+      for (let i = 0; i < 40 && !(w2 = BrowserWindow.getAllWindows().find(x => x.webContents.getURL().includes('layerwin'))); i++) await sleep(250);
+      const js2 = code => w2.webContents.executeJavaScript(code);
+      for (let i = 0; w2 && i < 40 && !(await js2("document.querySelectorAll('#lxwSeg button[data-l]').length === 4")); i++) await sleep(250);
+      check('second window opens with the layers', w2 && (await js2("[...document.querySelectorAll('#lxwSeg button[data-l]')].map(b => b.dataset.l).join()")) === 'am-strategy,am-business,am-application,logical');
+      check('second window shows the layer below the main window', w2 && (await js2("document.querySelector('#lxwSeg .on').dataset.l")) === 'am-application');
+      await js2("document.querySelector('#lxwPalette [data-drag=\"lx:am-acomponent\"]').click()"); await sleep(700);
+      check('an edit in the second window reaches the main window', await js("window.SB.core.S.model.lx.nodes.some(n => n.type === 'am-acomponent')"));
+      await js("window.SB.core.undo()"); await sleep(500);
+      check('undo in the main window reaches the second window', (await js2("document.querySelectorAll('#lxwView .lx-node').length")) === 0);
+      await js2("document.querySelector('#lxwSeg [data-3d]').click()"); await sleep(600);
+      check('3D view in the second window', await js2("!document.querySelector('#lxw3d').classList.contains('hidden') && Object.keys(window.SB ? {} : {}).length === 0"));
+      w2.close(); await sleep(600);
+      const st = await js('window.host.stt.status()');
+      check('voice input: speech model status', st && st.state === 'off' && st.models.length === 3 && st.model === 'Xenova/whisper-base', st);
+      const cs = await js(`window.host.code.scan({ source: 'folder', path: ${JSON.stringify(path.join(__dirname, '..', 'src'))}, langs: ['js'] })`);
+      check('code import: the main process scans a folder (JavaScript)', cs && cs.counts.files > 20 && cs.files.some(f => f.path === 'layernotation.js' && f.functions.length > 10), cs && cs.counts);
+      const bad = await js("window.host.code.scan({ source: 'git', url: 'file:///etc', langs: ['python'] }).then(() => 'accepted', e => e.message)");
+      check('code import: only https or git@ repository addresses', /https/.test(bad), bad);
+      await js("window.SB.econUI.open('report')"); await sleep(400);
+      check('business view opens in the desktop app', await js("!document.querySelector('#econView').classList.contains('hidden') && document.querySelectorAll('#econView .ec-kpi').length >= 7"));
+      await js("window.SB.econUI.close()");
+      check('closing the second window is reported', await js("!document.querySelector('#lxSecondBtn').classList.contains('on')"));
       await js("window.SB.tabs.close(window.SB.tabs.active(), { force: true })"); await sleep(800);
       check('closing the last tab shows the start page', await js("document.body.classList.contains('no-project')"));
       check('no renderer errors', !errors.length, errors.slice(0, 3));

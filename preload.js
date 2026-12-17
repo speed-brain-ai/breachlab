@@ -25,6 +25,24 @@ contextBridge.exposeInMainWorld('host', {
   reloadUi: () => call('ui:reload'),
   onAzOutput: fn => ipcRenderer.on('az:out', (_e, chunk) => fn(String(chunk))),
   onMenu: fn => ipcRenderer.on('menu', (_e, id) => fn(String(id))),
+  // code level: scan a repository (local folder or git URL) for modules, classes, functions and imports
+  code: { scan: o => call('code:scan', o) },
+  // voice input: Whisper in the main process (speech to text only)
+  stt: {
+    status: () => call('stt:status'),
+    prepare: () => call('stt:prepare'),
+    remove: () => call('stt:remove'),
+    transcribe: (audio, language) => call('stt:transcribe', { audio, language }),
+    onState: fn => ipcRenderer.on('stt:state', (_e, st) => fn(st))
+  },
+  // second window with a layer view (main.js relays the messages between the two windows)
+  lxwin: {
+    open: () => call('lxwin:open'),
+    close: () => call('lxwin:close'),
+    isOpen: () => call('lxwin:isOpen'),
+    send: msg => ipcRenderer.send('lxwin:send', msg),
+    onMessage: fn => ipcRenderer.on('lxwin:msg', (_e, msg) => fn(msg))
+  },
   llm: (system, user, maxTokens) => call('llm:chat', { system, user, maxTokens }),
   llmChat: (system, messages, maxTokens, opts) => call('llm:chat', { system, messages, maxTokens, images: opts && Array.isArray(opts.images) ? opts.images : undefined }),
   uiZoom: op => call('ui:zoom', op),

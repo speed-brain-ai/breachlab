@@ -1,8 +1,8 @@
 {
   "_help": "Release info. Edit name, version and contact here. 'npm start' and 'npm run dist' apply it to package.json automatically ('npm run release' does it on its own). Version format: MAJOR.MINOR.PATCH, e.g. 2.1.0 or 2.1.0-beta.1.",
   "productName": "BreachLab",
-  "version": "2.9.0",
-  "releaseDate": "2026-12-16",
+  "version": "3.0.0",
+  "releaseDate": "2026-12-17",
   "channel": "stable",
   "author": "John Loschnig",
   "email": "mail@johnloschnig.de",
@@ -10,11 +10,13 @@
   "repository": "https://github.com/speed-brain-ai/breachlab",
   "license": "Apache-2.0",
   "releaseNotes": [
-    "Company networks: new Settings section Network and proxy. Windows proxy settings (default, including PAC/WPAD), a PAC address, a manual proxy with exceptions, or no proxy. All connections of the app use it: AI providers, GitHub, the search model from Hugging Face, and git and the Azure CLI started by BreachLab (HTTPS_PROXY)",
-    "Proxy sign-in: Windows sign-in (Kerberos, NTLM) works by itself; a separate proxy user and password are stored encrypted with Windows (DPAPI). Company certificates for TLS inspection are trusted from the Windows certificate store; git uses the Windows certificate store behind a proxy",
-    "Save and test connections: checks the AI provider, GitHub, Hugging Face and Azure, shows the route (proxy or direct) and explains failures (proxy unreachable, sign-in needed, blocked address, untrusted certificate, DNS)",
-    "Local AI: new provider for OpenAI-compatible servers on your PC or in your network (Ollama, LM Studio, vLLM, llama.cpp, LocalAI). Load models lists what the server offers; optional API key; connects directly, not through the company proxy, unless you switch that off. Nothing leaves your network. Servers without JSON mode are asked again without it",
-    "Prompt caching for Anthropic (on by default): the system prompt of each agent is cached with an explicit breakpoint and the conversation with automatic caching, so follow-up questions are faster and cached input costs a tenth or less. TTL 5 minutes or 1 hour in Settings; the settings show the cache share and the input cost of the session",
-    "Clearer errors for AI connections, with a pointer to Settings → Network and proxy"
+    "Layers above the Azure map, per project: ArchiMate 3.2 (Strategy & Motivation, Business, Application, Technology) or the C4 model (Context, Containers, Components, Code, Deployment), each with its own canvas and a palette filtered to the layer; drill down with right-click or Alt+↑/↓; layer demos in Templates",
+    "Layer check and AI validation find missing connections between the layers: unsupported processes, components that run on nothing, relationships missing one level up, calls without a network path on the map",
+    "3D view of all layers (key 3) with a legend for the line styles; request and breach simulations run hop by hop through the layers, with a step list of clickable elements; right-click shows the properties of an element",
+    "Second window for a second screen: any layer, edited live, with its own 3D view",
+    "C4 code level: packages, modules, classes, functions and tests with repository links; import from a local folder or a Git URL (Python, JavaScript / TypeScript) and assign them to components",
+    "Business case (key B): cost points and token usage on every object, people in groups, benefits; report with monthly costs, break-even, capital needed, ROI, NPV, the sweet spot of the build team and the cost drivers; CSV export",
+    "Scrum: product and sprint backlog linked to objects (also through the layers), sprint and release burn-down; the go-live of the business case follows from the remaining backlog and the velocity",
+    "Voice input for the AI desk and the project agent: Whisper speech to text, multilingual, runs locally (model download in Settings › Voice input)"
   ]
 }

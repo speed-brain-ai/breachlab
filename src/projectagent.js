@@ -176,6 +176,7 @@ ${mets}`;
     $('#pa-apply').onclick = () => onApply(sess);
     $('#pa-send').onclick = () => send();
     $('#pa-input').addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); send(); } });
+    if (window.SB.voice) window.SB.voice.attach($('#pa-input'), $('#pa-send'));
     $('#pa-log').addEventListener('click', ev => {
       const b = ev.target.closest('[data-sugg]'); if (b) return send(b.dataset.sugg);
       if (ev.target.closest('[data-retry]') && cur && !cur.busy) {

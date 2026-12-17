@@ -46,7 +46,7 @@
     t.title = S.project.name;
   }
   function templateProject(sc) {
-    const p = SB.project.newProject({ name: sc.name, customer: sc.group === 'Challenges' ? 'Challenge' : 'Template', description: sc.description, blueprint: sc.id });
+    const p = SB.project.newProject({ name: sc.name, customer: sc.group === 'Challenges' ? 'Challenge' : 'Template', description: sc.description, blueprint: sc.id, notation: sc.notation });
     p.transient = true; p.templateId = sc.id;
     return p;
   }
@@ -354,7 +354,7 @@
     const short = s => { s = SB.i18n ? SB.i18n.t(s) : s; return s.length > 100 ? s.slice(0, 98).replace(/\s+\S*$/, '') + '…' : s; };
     let h = withProjects ? `<button data-act="new">New project…<small>your own project, saved automatically</small></button><button data-act="projects">Open project…<small>from the project library</small></button><hr>` : '';
     h += `<div class="menu-note">A template is the starting point of a new project.</div>`;
-    ['Start', 'Blueprints', 'Challenges'].concat(Object.keys(groups).filter(g => !['Start', 'Blueprints', 'Challenges'].includes(g))).forEach(g => {
+    ['Start', 'Blueprints', 'Layer demos', 'Challenges'].concat(Object.keys(groups).filter(g => !['Start', 'Blueprints', 'Layer demos', 'Challenges'].includes(g))).forEach(g => {
       if (!groups[g]) return;
       h += `<div class="menu-group">${esc(g)}</div>` + groups[g].map(sc => `<button data-tpl="${esc(sc.id)}"><span>${esc(sc.name)}</span><small>${esc(short(sc.description))}</small></button>`).join('');
     });

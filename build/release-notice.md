@@ -11,7 +11,7 @@ No **Run anyway** button? Then Smart App Control (Windows 11) is on, and it bloc
 
 ### Alternative: build it yourself
 
-Needs [Git](https://git-scm.com) and [Node.js](https://nodejs.org) 20 or later.
+Needs [Git](https://git-scm.com) and [Node.js](https://nodejs.org) 22.12 or later.
 
 ```
 git clone --branch {{TAG}} https://github.com/speed-brain-ai/breachlab.git

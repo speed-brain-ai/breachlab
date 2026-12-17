@@ -36,7 +36,7 @@ The Windows client is published on GitHub only: [{{ZIP}}]({{DOWNLOAD_URL}}) (rel
 2. Optional: check the file. In PowerShell, `Get-FileHash .\{{ZIP}}` must show {{SHA256}}.
 3. Start `BreachLab-{{VERSION}}-portable.exe`. The exe is not code-signed, so Windows SmartScreen shows "Windows protected your PC" on the first start: **More info → Run anyway**.
 
-Prefer not to run an unsigned download? Build it yourself (needs Git and Node.js 20+): `git clone --branch {{TAG}} {{REPO_URL}}.git`, then `npm ci` and `npm start` (or `npm run dist` for the exe). A build of your own carries no download mark, so SmartScreen does not ask.
+Prefer not to run an unsigned download? Build it yourself (needs Git and Node.js 22.12+): `git clone --branch {{TAG}} {{REPO_URL}}.git`, then `npm ci` and `npm start` (or `npm run dist` for the exe). A build of your own carries no download mark, so SmartScreen does not ask.
 
 ## What it does
 

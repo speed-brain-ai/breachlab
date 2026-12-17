@@ -1,6 +1,7 @@
 # Tests on every push and pull request, and before every release (release.yml runs this workflow first).
 #   - syntax check of all JavaScript files
 #   - UI test: the app in Chromium, English and German (tests/ui_test.py)
+#   - layer test: ArchiMate / C4 layers, drill-down, missing connections, second window (tests/layers_test.py)
 #   - web demo test: the Hugging Face Space build (tests/space_test.py)
 #   - Electron smoke test: the real app with an empty data folder, English and German (tests/electron_smoke.js)
 name: test
@@ -40,6 +41,8 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: UI test (English and German)
         run: python tests/ui_test.py
+      - name: Layer test (ArchiMate / C4, second window)
+        run: python tests/layers_test.py
       - name: Web demo test
         run: |
           node scripts/build-space.js

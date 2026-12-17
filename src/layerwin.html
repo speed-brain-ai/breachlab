@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'">
+<title>BreachLab · Layers</title>
+<script src="theme-boot.js"></script>
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="themes.css">
+</head>
+<body class="lxw">
+<header id="topbar" class="lxw-top">
+  <div class="brand"><span class="brand-mark">🧠</span><div><div class="brand-title">Layers</div><div class="brand-sub" id="lxwProject">waiting for the main window…</div></div></div>
+  <div class="seg" id="lxwSeg" title="Layer shown in this window (Alt+↑ / Alt+↓)"></div>
+  <button id="lxwFollow" class="chip-btn" title="Follow the main window: always show the layer below the one you are working on there">⇣ Follow main window</button>
+  <div class="spacer"></div>
+  <button id="lxwAi" class="ai" title="Let the AI judge look for missing connections between the layers">AI check layers</button>
+</header>
+<main id="main" class="lxw-main">
+  <aside id="palette">
+    <input id="lxwSearch" type="search" placeholder="Search elements…">
+    <div id="lxwPalette" style="overflow-y:auto;flex:1;padding:0 8px 16px"></div>
+  </aside>
+  <section id="stage"><div id="lxwView" class="levelview lxview"></div><div id="lxw3d" class="levelview l3view hidden"></div><div id="toasts"></div></section>
+  <aside id="inspector"><div id="lxwInspector" class="tabpane on" style="display:block"></div></aside>
+</main>
+<script src="i18n/de.js"></script>
+<script src="i18n.js"></script>
+<script src="catalog.js"></script>
+<script src="icons.js"></script>
+<script src="layernotation.js"></script>
+<script src="layercanvas.js"></script>
+<script src="layer3d.js"></script>
+<script src="layerwin.js"></script>
+</body>
+</html>

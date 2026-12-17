@@ -1,7 +1,7 @@
 {
   "name": "breachlab",
   "productName": "BreachLab",
-  "version": "2.9.0",
+  "version": "3.0.0",
   "description": "Design, layer, attack-simulate and document Azure and hybrid AI architectures - with projects, arc42, Bicep and LLM validation.",
   "main": "main.js",
   "homepage": "https://speedbrain.ai",
@@ -17,6 +17,7 @@
     "dist:dir": "electron-builder --win dir",
     "third-party": "node scripts/third-party.js",
     "test:ui": "python tests/ui_test.py",
+    "test:layers": "python tests/layers_test.py",
     "test:space": "node scripts/build-space.js && python tests/space_test.py",
     "test:electron": "electron tests/electron_smoke.js",
     "test:unit": "node tests/unit_test.js"
@@ -30,6 +31,7 @@
       "folders.js",
       "network.js",
       "extract.js",
+      "codescan.js",
       "src/**/*",
       "build/icon.png",
       "build/release.json",

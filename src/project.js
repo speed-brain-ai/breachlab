@@ -75,7 +75,7 @@
     const kpis = presets ? KPI_PRESETS.common.concat(KPI_PRESETS[bp] || []).map(k => Object.assign({ id: uid(), unit: METRICS[k.metric] ? METRICS[k.metric].unit : '', actual: null, status: 'open' }, k)) : [];
     return {
       id: uid(), name: o.name || 'New project', customer: o.customer || '', description: o.description || '',
-      blueprint: bp, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+      blueprint: bp, notation: ['archimate', 'c4'].includes(o.notation) ? o.notation : 'none', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
       goals: o.goals || (presets ? ['Employees get trustworthy AI assistance on company data', 'All data stays in the EU and on private networks', 'The environment can be rebuilt from code in under an hour'] : []),
       constraints: o.constraints || (presets ? ['Microsoft Azure, EU regions only', 'Existing campus connectivity via ExpressRoute', 'Entra ID as the only identity provider', 'EU AI Act and GDPR apply'] : []),
       kpis, stakeholders: presets ? JSON.parse(JSON.stringify(STAKEHOLDER_PRESET)) : [],
@@ -234,13 +234,17 @@
 
   // --------------------------------------------------------------- wizard: new project
   // a new project starts empty: no example name, customer, description, goals or presets
-  const WIZ_DEFAULT = { name: '', customer: '', description: '', blueprint: 'blank', goals: [], repoMode: 'none', repoName: '', extras: null, presets: false };
+  const WIZ_DEFAULT = { name: '', customer: '', description: '', blueprint: 'blank', notation: 'none', goals: [], repoMode: 'none', repoName: '', extras: null, presets: false };
+  // layer notation above the Azure map (layers.js): chosen per project
+  const NOTATION_OPTS = [['none', 'None: only the Azure map (network, identity, services)'], ['archimate', 'ArchiMate 3.2: Strategy, Business, Application above the map (Technology)'], ['c4', 'C4 model: Context, Containers, Components above the map (Deployment)']];
   const newName = () => (window.SB.i18n ? window.SB.i18n.t('New project') : 'New project');
   // state: values to show (after the project agent); without state the wizard starts fresh
   function wizard(state) {
     if (state && (typeof state !== 'object' || state instanceof Event)) state = null;   // called as a click handler
     if (!state || !state.keepAgent) { if (window.SB.projectAgent) window.SB.projectAgent.forgetWizard(); }
     const st = Object.assign({}, WIZ_DEFAULT, state || {});
+    const bpNotation = id => { const b = window.Scenarios.SCENARIOS.find(x => x.id === id); return b && b.notation; };
+    if ((!state || !state.notation) && bpNotation(st.blueprint)) st.notation = bpNotation(st.blueprint);
     const bps = window.Scenarios.SCENARIOS.filter(s => s.group !== 'Challenges' || s.id === st.blueprint);   // a challenge only when chosen from Templates
     const x = st.extras || {};
     const n = (k, one, many) => (x[k] || []).length ? `${x[k].length} ${x[k].length === 1 ? one : many}` : '';
@@ -256,6 +260,7 @@
       <div class="field"><label>Description (what should the IT solution do?)</label><textarea id="w-desc" rows="3">${esc(st.description)}</textarea></div>
       <div id="w-similar" class="ps-similar"></div>
       <div class="field"><label>Start from blueprint</label><div class="order-cards" id="w-bps">${bps.map(b => `<div class="order-card ${b.id === st.blueprint ? 'on' : ''}" data-bp="${b.id}"><b>${esc(b.name)}</b><div class="muted" style="margin-top:4px;font-size:11.5px;line-height:1.4">${esc(b.description)}</div></div>`).join('')}</div></div>
+      <div class="field"><label>Layer notation (business and application layers on top of the Azure map)</label><select id="w-notation">${NOTATION_OPTS.map(([v, t]) => `<option value="${v}" ${v === st.notation ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
       <div class="field"><label>Goals (one per line)</label><textarea id="w-goals" rows="3">${esc((st.goals || []).join('\n'))}</textarea></div>
       <div class="section-title">Source of truth</div>
       <div class="grid2">
@@ -273,9 +278,11 @@
     const presetHint = () => { $('#w-presets-hint').textContent = $('#w-presets').checked ? 'Everything can be edited or removed afterwards in the Project tab.' : 'The project starts empty: the architecture shows its chapters with hints how to fill them. Add goals, KPIs, stakeholders and decisions in the Project tab or with the project agent.'; };
     presetHint();
     $('#w-presets').onchange = presetHint;
-    const collect = () => Object.assign({}, st, { name: $('#w-name').value.trim(), customer: $('#w-cust').value.trim(), description: $('#w-desc').value.trim(), blueprint: bp, goals: $('#w-goals').value.split('\n').map(v => v.trim()).filter(Boolean), repoMode: $('#w-repo').value, repoName: $('#w-repname').value.trim(), presets: $('#w-presets').checked });
+    const collect = () => Object.assign({}, st, { name: $('#w-name').value.trim(), customer: $('#w-cust').value.trim(), description: $('#w-desc').value.trim(), blueprint: bp, notation: $('#w-notation').value, goals: $('#w-goals').value.split('\n').map(v => v.trim()).filter(Boolean), repoMode: $('#w-repo').value, repoName: $('#w-repname').value.trim(), presets: $('#w-presets').checked });
     $$('#w-bps .order-card').forEach(c => c.onclick = () => {
       $$('#w-bps .order-card').forEach(v => v.classList.remove('on')); c.classList.add('on'); bp = c.dataset.bp;
+      // layer demos bring their notation along
+      if (bpNotation(bp)) $('#w-notation').value = bpNotation(bp);
     });
     // the folder is created in the projects folder when the project is created (files.js)
     let root = '';
@@ -304,7 +311,7 @@
     $('#w-create').onclick = async () => {
       const v = collect();
       const presets = $('#w-presets').checked;
-      const p = newProject({ name: v.name || newName(), customer: v.customer, description: v.description, blueprint: bp, goals: presets && !v.goals.length ? null : v.goals, presets });
+      const p = newProject({ name: v.name || newName(), customer: v.customer, description: v.description, blueprint: bp, notation: v.notation, goals: presets && !v.goals.length ? null : v.goals, presets });
       p.repo.mode = v.repoMode; p.repo.name = slug(v.repoName || p.name); p.folder = '';
       if (v.extras && window.SB.projectAgent) window.SB.projectAgent.upsertExtras(p, v.extras);
       if (window.SB.projectAgent) window.SB.projectAgent.forgetWizard();
@@ -319,6 +326,8 @@
       touch(); core.showTab('project');
       toast('Project created. Edit KPIs, stakeholders and decisions in the Project tab.', 'good');
       if (p.repo.mode !== 'none') setTimeout(() => repoDialog(), 400);
+      // a layer demo opens on its top layer
+      else if (bpNotation(bp) && p.notation === bpNotation(bp) && window.SB.layers) setTimeout(() => window.SB.levels.go(window.SB.layers.levels()[0]), 300);
     };
     $('#modal').classList.remove('hidden');
   }
@@ -333,6 +342,8 @@
     el.innerHTML = (p.transient ? `<div class="tpl-banner"><b>Template</b> Changes stay in this tab and are not saved. Save it as a project to keep your work.<button class="primary" id="pt-saveas">Save as project…</button></div>` : '') + `<div class="p-title">${esc(p.name)}</div><div class="p-sub">${esc(p.customer)} · updated ${esc(p.updatedAt.slice(0, 16).replace('T', ' '))}</div>
       <div class="muted" style="margin:8px 0;line-height:1.5">${esc(p.description)}</div>
       <div class="row"><button id="pt-edit" class="primary">Edit project…</button><button id="pt-agent" title="Sharpen goals, KPIs, stakeholders and constraints in a conversation">✦ Describe with the agent…</button><button id="pt-lib">Projects…</button><button id="pt-repo">Repository…</button><button id="pt-arch">arc42 view ↑</button></div>
+      <div class="section-title">Layer notation</div>
+      <div class="field"><select id="pt-notation" title="Which layers sit on top of the Azure map in this project">${NOTATION_OPTS.map(([v, t]) => `<option value="${v}" ${v === (p.notation || 'none') ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
       <div class="section-title">KPIs <span class="spacer"></span><button class="linkbtn" id="pt-kpi">edit</button></div>
       ${p.kpis.length ? `<table class="t"><tr><th>KPI</th><th>Target</th><th>Actual</th><th></th></tr>${p.kpis.map(k => `<tr><td>${esc(k.name)}</td><td>${esc(k.target)} ${esc(k.unit || '')}</td><td>${k.actual == null ? '–' : esc(k.actual)}</td><td>${kStatus(k.status || evalKpi(k))}</td></tr>`).join('')}</table>` : '<div class="muted">No KPIs yet.</div>'}
       <div class="section-title">Goals</div>${p.goals.length ? `<ul style="margin:0;padding-left:18px;line-height:1.6">${p.goals.map(g => `<li>${esc(g)}</li>`).join('')}</ul>` : '<div class="muted">No goals yet.</div>'}
@@ -349,6 +360,7 @@
       ${p.simulations.length ? p.simulations.slice(0, 8).map(r => `<div style="margin-bottom:4px"><span class="status ${r.passed ? 'pass' : 'fail'}">${r.passed ? 'pass' : 'fail'}</span> ${esc(r.type)} <span class="muted">${esc(r.at.slice(5, 16).replace('T', ' '))}</span></div>`).join('') : '<div class="muted">No simulations yet.</div>'}`;
     if ($('#pt-saveas')) $('#pt-saveas').onclick = () => window.SB.tabs.saveAsProject();
     $('#pt-edit').onclick = () => editor('general');
+    $('#pt-notation').onchange = ev => { if (window.SB.layers) window.SB.layers.setNotation(ev.target.value); else { p.notation = ev.target.value; touch(); } };
     $('#pt-agent').onclick = () => window.SB.projectAgent.openProject();
     $('#pt-kpi').onclick = () => editor('kpis');
     $('#pt-adr').onclick = () => editor('adrs');

@@ -74,6 +74,32 @@ One place for every AI question: **Ask AI** in the top bar, `Ctrl+J`, or the **A
 * **Technical workflow**: the Technical level opens with the request flow of a use case as technical steps (key settings, connection type, identity and secrets, logging); **Components** shows the cards as before.
 * **Required arc42 chapters**: each project marks the chapters it must fill; the architecture view shows which are complete and what is missing, the repository arc42 document lists them.
 
+## Layers: ArchiMate or C4 above the Azure map
+
+The logical map shows network, identity and services. Each project can stack business and application layers on top of it (new-project dialog or **Project** tab):
+
+* **ArchiMate 3.2**: Strategy & Motivation → Business → Application → the map as **Technology**. **C4 model**: Context → Containers → Components → Code → the map as **Deployment**.
+* Every layer has its own canvas and a **palette filtered to that layer**: only its notation symbols can be dragged in.
+* **Drill down top-down**: right-click an element (*Drill down → / Drill up →*) or `Alt+↓` / `Alt+↑`. The layer below shows only what belongs to the element; new elements are linked to it automatically. Application components and containers link to the Azure resources they run on, so a right-click on a resource drills back up.
+* **Layer demos** (*Templates › Layer demos*): the hybrid RAG chatbot with every ArchiMate and C4 layer filled in, including a few planted gaps for the layer check.
+* **Code level from a repository** (C4 › Code › *Import from repository…*): Python and JavaScript / TypeScript from a local folder or a Git URL (shallow clone) become packages, modules, classes and functions with imports, base classes and line-exact GitHub/GitLab links; re-import keeps positions and component assignments (`codescan.js`, `code:scan` in `main.js`, `mergeCode` in `src/layernotation.js`).
+* **Same editing on every layer** as on the map: selection frame, group move, `Ctrl+A`, pan and zoom, **⇶ Arrange**.
+* **3D view** (`3`): all layers as stacked planes down to the Azure map, with every relationship and cross-layer link; a legend explains the line styles, right-click shows an element's properties, and simulations list their steps as numbered cards with clickable elements. **Simulations through the layers**: a request starts in the visible layer, runs down to Azure and comes back up (calls without a network path stop with ✕); a breach runs along an attack path (or *what if this resource is compromised?*) and its impact rises up to the business layer.
+* **Second window** for a second screen (⧉ or *View › Second window (layers)*): any layer, edited live; selecting in one window highlights the linked elements in the other.
+* **Missing connections**: a live layer check (unsupported processes, components that run on nothing, containers without a system, relationships missing one level up, and calls between elements whose Azure resources have **no network path**), plus **AI validate** for the layers. Code: `src/layernotation.js` (catalog, symbols, rules), `src/layercanvas.js` (editor), `src/layers.js` (main window), `src/layerwin.js` (second window), `src/layerdemo.js` (demo templates), `src/layer3d.js` (3D view and simulations).
+
+## Business case, people and Scrum (key B)
+
+* **Cost points on every object** of the map and the layers: once or per year, month, day, hour or minute (with a count per month), or **token usage** (requests per day × tokens per request × price per 1M tokens); start at the plan start, at go-live or in a given month, with duration and growth.
+* **People**: groups of people (rate per hour, day, month or year, FTE %) responsible for objects; phase Build (until go-live), Run (from go-live) or the whole period.
+* **Report**: monthly costs by category, benefits, cumulative result, break-even, capital needed, ROI, NPV, the **sweet spot** of the build team size, cost drivers by object, layer and group; CSV export.
+* **Scrum**: product and sprint backlog linked to objects (optionally through the layers), sprint and release **burn-down**; the go-live follows from the remaining backlog and the velocity.
+* Code: `src/econ.js` (calculations, unit-tested), `src/econui.js` (view, Properties panel). Data: `model.econ` in the project file.
+
+## Voice input (speech to text)
+
+Talk to the AI desk and the project agent instead of typing: microphone button or `Ctrl+M`, Whisper (base, small or large-v3 turbo, multilingual) transcribes locally via Transformers.js in the main process. The model is downloaded once in **Settings › Voice input**; nothing is spoken back (`src/voice.js`, `stt:*` in `main.js`).
+
 ## Use cases: what the solution delivers
 
 The **Use cases** tab connects a user (actor) with the service they get and the steps through the architecture, for example *"Visitor asks the speedbrain chatbot about John Loschnig"*.
@@ -286,19 +312,19 @@ Links in the demo (download, video, website) come from `web/demo.config.json`. S
 
 ## Keyboard
 
-`Ctrl+T` templates · `Ctrl+E` notepad and whiteboards · `Ctrl+Shift+F` find in files · `Ctrl+W` close tab · `Ctrl+Tab` next tab · `Ctrl+K` search · `Ctrl+J` AI desk · `F1` handbook · `P` presentation mode · `M` level map · `L` layered view · `F` fit · `O` organize · `Ctrl+A` select all · `Space`+drag pan · `Del` delete · `Ctrl+Z / Ctrl+Y` undo/redo · `Ctrl+S` save · `Ctrl+O` import project file · `Ctrl +/−/0` UI zoom · right-click icon menu · `Esc` stop animation.
+`Ctrl+T` templates · `Ctrl+E` notepad and whiteboards · `Ctrl+Shift+F` find in files · `Ctrl+W` close tab · `Ctrl+Tab` next tab · `Ctrl+K` search · `Ctrl+J` AI desk · `F1` handbook · `P` presentation mode · `M` level map · `Alt+↑ / Alt+↓` layer up / down · `3` 3D view · `B` business view · `F2` rename layer element · `L` layered view · `F` fit · `O` organize · `Ctrl+A` select all · `Space`+drag pan · `Del` delete · `Ctrl+Z / Ctrl+Y` undo/redo · `Ctrl+S` save · `Ctrl+O` import project file · `Ctrl +/−/0` UI zoom · right-click icon menu · `Esc` stop animation.
 
 ## How to cite
 
 If you use BreachLab in your work, teaching, a publication or a workshop, please cite it. GitHub shows the same data under **Cite this repository** (from `CITATION.cff`).
 
-> Loschnig, J. (2026). *BreachLab* (Version 2.9.0) [Computer software]. speedbrain. https://github.com/speed-brain-ai/breachlab
+> Loschnig, J. (2026). *BreachLab* (Version 3.0.0) [Computer software]. speedbrain. https://github.com/speed-brain-ai/breachlab
 
 ```bibtex
 @software{loschnig_breachlab,
   author    = {Loschnig, John},
   title     = {BreachLab},
-  version   = {2.9.0},
+  version   = {3.0.0},
   year      = {2026},
   publisher = {speedbrain},
   license   = {Apache-2.0},

@@ -686,6 +686,7 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
     ctxMenu(ev.clientX, ev.clientY, [
       { label: 'Technical view', hint: 'double-click', run: () => window.SB.bus.emit('drill', { to: 'technical', nodeId: id }) },
       { label: 'Architecture view', hint: 'arc42', run: () => window.SB.bus.emit('drill', { to: 'architecture', nodeId: id }) },
+      ...(window.SB.layers ? window.SB.layers.azureMenu(id) : []),
       { label: notes ? 'Notes… ✎' : 'Notes… (new)', run: () => window.SB.notes && window.SB.notes.open(id) },
       { label: 'Ask the agent about it', hint: 'Ctrl+J', run: () => window.SB.agent && window.SB.agent.explain(id) },
       '-',
@@ -950,6 +951,7 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
         <div class="muted" style="line-height:1.8">Drag one of the selected objects to move all of them · <span class="kbd">←</span><span class="kbd">→</span><span class="kbd">↑</span><span class="kbd">↓</span> nudge (Shift: larger steps) · <span class="kbd">Del</span> delete · <span class="kbd">Ctrl</span>/<span class="kbd">Shift</span> + click adds or removes one · <span class="kbd">Esc</span> clears</div>`;
       $('#m-del').onclick = () => deleteSelection();
       $('#m-clear').onclick = () => { S.multi = null; select(null); };
+      if (window.SB.econUI && S.multi.nodes.length) window.SB.econUI.inspectorMulti(el, S.multi.nodes.slice());
       return;
     }
     if (!sel) {
@@ -986,6 +988,7 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
       $('#p-arch2').onclick = () => window.SB.bus.emit('drill', { to: 'architecture', nodeId: n.id });
       $('#p-notes').onclick = () => window.SB.notes && window.SB.notes.open(n.id);
       if (window.SB.notes) window.SB.notes.bindLinks(el);
+      if (window.SB.econUI) window.SB.econUI.inspectorExtra(el, n.id);
     } else if (sel.type === 'zone') {
       const z = zoneById(sel.id); if (!z) return;
       const zc = C.ZONE_BY_KIND[z.kind];
@@ -1082,16 +1085,20 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
   function renderFindings() {
     const el = $('#tab-findings');
     const all = S.aiFindings.concat(S.findings);
-    const bad = all.filter(f => f.severity === 'critical' || f.severity === 'high').length;
-    $('#findCount').textContent = all.length; $('#findCount').classList.toggle('bad', bad > 0);
+    const lxf = window.SB.layers ? window.SB.layers.findings() : [];
+    const bad = all.concat(lxf).filter(f => f.severity === 'critical' || f.severity === 'high').length;
+    $('#findCount').textContent = all.length + lxf.length; $('#findCount').classList.toggle('bad', bad > 0);
+    if (!all.length && lxf.length) { el.innerHTML = window.SB.layers.findingsHtml(); window.SB.layers.bindFindings(el); return; }
     if (!all.length) { el.innerHTML = `<div class="empty">No findings. ${S.model.nodes.length ? 'Run <b>Simulate</b> to animate traffic, or <b>AI validate</b> for an independent judgement.' : 'Add components to start.'}</div>`; return; }
     let html = '';
     if (S.aiResult) html += `<div class="ai-box" style="margin-bottom:12px"><div class="verdict-big ${S.aiResult.verdict}">AI VERDICT: ${S.aiResult.verdict === 'pass' ? 'SIMULATION PASSED' : 'SIMULATION FAILED'}</div><div class="muted" style="margin-top:4px">Score ${S.aiResult.score}/100 · ${esc(S.aiResult.summary || '')}</div></div>`;
     if (S.aiFindings.length) html += `<div class="section-title">AI judge</div>` + S.aiFindings.map(findingHtml).join('');
     if (S.findings.length) html += `<div class="section-title">Rule engine (live)</div>` + S.findings.map(findingHtml).join('');
     html += `<div class="row" style="margin-top:6px"><button id="fixAll">Fix all rule-engine findings</button></div>`;
+    if (lxf.length) html += window.SB.layers.findingsHtml();
     el.innerHTML = html;
     bindFindingButtons(el);
+    if (lxf.length) window.SB.layers.bindFindings(el);
     $('#fixAll').addEventListener('click', async () => {
       for (let guard = 0; guard < 40; guard++) {
         const f = EN.analyze(S.model).findings.find(x => x.fix && !(x.fix.type === 'add' && x._skip));
@@ -1464,8 +1471,11 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
     return true;
   }
   async function aiValidate() {
-    if (!S.model.nodes.length) { toast('Nothing to validate yet.'); return; }
+    const LX = window.SB.layers, lxOn = !!(LX && LX.hasElements());
+    if (!S.model.nodes.length && !lxOn) { toast('Nothing to validate yet.'); return; }
     if (!(await ensureKey())) return;
+    // on a layer level, or without an Azure map: the AI judge checks the layers for missing connections
+    if (lxOn && (LX.isActive() || !S.model.nodes.length)) { try { await LX.aiValidate(); } catch (e) { /* reported */ } return; }
     stopAnimations();
     const tok = S.token;
     S.busy = true; setButtons();
@@ -1474,7 +1484,9 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
     try {
       const local = EN.analyze(S.model);
       S.findings = local.findings;
+      const lxP = lxOn ? LX.aiValidate({ quiet: true }).catch(() => null) : null;
       const r = await window.AI.validate(S.model, local.findings);
+      if (lxP) await lxP;
       if (tok !== S.token) return;
       S.aiResult = r; S.aiFindings = r.findings; S.simulated = true;
       if (window.SB.project) window.SB.project.recordSim('AI validation', { 'security.score': r.score }, r.verdict === 'pass', r.summary || '');
@@ -1505,7 +1517,8 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
   // ---------------------------------------------------------------- settings
   // the settings dialog lives in settings.js
   function openSettings(section) { return window.SB.settings ? window.SB.settings.open(section) : null; }
-  function closeModal() { $('#modal').classList.add('hidden'); }
+  // focus must not stay in a hidden field, or the keyboard shortcuts (Ctrl+Z, Del …) stop working
+  function closeModal() { const m = $('#modal'); m.classList.add('hidden'); if (m.contains(document.activeElement)) document.activeElement.blur(); }
   $('#modal').addEventListener('click', ev => { if (ev.target.id === 'modal') closeModal(); });
   function rebuildIcons() { els.nodes.forEach(g => { g._sig = null; }); buildPalette($('#paletteSearch').value); renderAll(); renderInspector(); }
 
@@ -1582,7 +1595,7 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
     buildup: async () => { if (S.level !== 'logical') await window.SB.levels.go('logical'); buildUp(); },
     simulate: async () => { if (S.level !== 'logical') await window.SB.levels.go('logical'); simulate(); },
     chaos: async () => { if (S.level !== 'logical') await window.SB.levels.go('logical'); chaos(); },
-    aivalidate: async () => { if (S.level !== 'logical') await window.SB.levels.go('logical'); aiValidate(); },
+    aivalidate: async () => { if (S.level !== 'logical' && !String(S.level).startsWith('lx:')) await window.SB.levels.go('logical'); aiValidate(); },
     settings: openSettings,
     zoomIn: () => zoomBy(1.2), zoomOut: () => zoomBy(1 / 1.2), fit
   };
@@ -1610,7 +1623,7 @@ window.SB.nameParts = (name = window.SB.appName()) => { const m = /^speed(brain)
     setMode, fit, applyView, loadModel, loadScenario, normalizeModel, renderPng, exportPng,
     toast, banner, flashNode, popNode, animateDraw, runPath, travel, segmentGeo, stopAnimations, setButtons, clearEffects, nodeEl,
     simulate, chaos, buildUp, applyFix, applyActions, aiValidate, openSettings, closeModal, findingHtml, bindFindingButtons, rebuildIcons,
-    ACTIONS, runAct, closeMenus
+    ACTIONS, runAct, closeMenus, undo, redo, ctxMenu, closeCtx
   };
   // test hook (used by the automated smoke test only)
   window.__azsim = { S, simulate, setMode, applyFix, loadScenario, applyActions, buildUp, chaos };

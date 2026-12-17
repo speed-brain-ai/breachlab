@@ -8,7 +8,7 @@ const root = path.join(__dirname, '..');
 const out = path.join(root, 'build', 'space');
 const rel = JSON.parse(fs.readFileSync(path.join(root, 'build', 'release.json'), 'utf8'));
 const cfg = JSON.parse(fs.readFileSync(path.join(root, 'web', 'demo.config.json'), 'utf8'));
-const SKIP = new Set(['splash.html', 'splash.css', 'splash.js']);
+const SKIP = new Set(['splash.html', 'splash.css', 'splash.js', 'layerwin.html', 'layerwin.js']);   // the second window needs the desktop app
 
 fs.rmSync(out, { recursive: true, force: true });
 function copyDir(from, to) {

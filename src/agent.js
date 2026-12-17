@@ -440,6 +440,7 @@ Allowed actions:
   $('#deskSpec').onchange = ev => { const v = ev.target.value; desk.lock = !!v; desk.spec = v || null; if (v) chat.push({ role: 'assistant', spec: 'reception', handoff: { to: v, domain: v === 'consultant' ? desk.domain : null } }); draw(); };
   $('#agentAuto').onchange = ev => localStorage.setItem('sbsim.agentAuto', ev.target.checked ? '1' : '0');
   $('#agentSend').onclick = () => { const t = $('#agentInput').value; $('#agentInput').value = ''; send(t); };
+  if (window.SB.voice) window.SB.voice.attach($('#agentInput'), $('#agentSend'));   // voice input (voice.js)
   $('#agentInput').addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); $('#agentSend').click(); } ev.stopPropagation(); });
   window.addEventListener('keydown', ev => {
     if (ev.ctrlKey && ev.key.toLowerCase() === 'j') { ev.preventDefault(); open(); }
